@@ -1,0 +1,16 @@
+# Maintainer: NomOS
+# The key that signs the NomOS package repo, as a pacman keyring. A new or revoked key then
+# reaches every system with a normal update (pacman-key --populate nomos in the install script).
+pkgname=nomos-keyring
+pkgver=20261126
+pkgrel=1
+pkgdesc="NomOS PGP keyring: the key that signs the NomOS package repo"
+arch=('any')
+license=('MIT')
+install=nomos-keyring.install
+
+package() {
+  cp -a "$startdir/files/." "$pkgdir/"
+  find "$pkgdir" -type d -exec chmod 755 {} +
+  find "$pkgdir" -type f -exec chmod 644 {} +
+}

@@ -1,0 +1,41 @@
+# Builds the NomOS package repo and publishes it as the release "x86_64".
+# Secret GPG_SECRET: armored secret signing key. Variable GPG_KEY: its fingerprint.
+name: Pakete bauen
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 3 * * *"   # daily: picks up new AUR versions
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: build
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    container: archlinux:base-devel
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OUT: ${{ github.workspace }}/out
+      REMOTE: https://github.com/${{ github.repository }}/releases/download/x86_64
+      GPG_KEY: ${{ vars.GPG_KEY }}
+    steps:
+      - name: Werkzeuge
+        run: pacman -Syu --noconfirm --needed git github-cli
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Letzte Paketdatenbank
+        run: |
+          mkdir -p "$OUT"
+          gh release download x86_64 -R "$GITHUB_REPOSITORY" -D "$OUT" -p "nomos.db*" -p "nomos.files*" \
+            || echo "noch kein Release: erster Lauf"
+      - name: Bauen und signieren
+        env:
+          GPG_SECRET: ${{ secrets.GPG_SECRET }}
+        run: |
+          printf '%s\n' "$GPG_SECRET" | gpg --batch --import
+          ./build.sh
+      - name: Veröffentlichen
+        run: ./publish.sh

@@ -1,0 +1,27 @@
+#!/bin/sh
+# NomOS login screen. greetd starts this as user "greeter" (/etc/greetd/config.toml) and starts
+# it again whenever it ends. Normally it runs the graphical noctalia-greeter. If that dies twice
+# in a row within 30 s of starting (broken graphics driver, bad update), the next start is
+# greetd's text login (agreety), so the machine always lets you in. After that one text login
+# the graphical one gets its chance again. The count lives in /run, so a reboot resets it.
+state=/run/nomos-greeter/fails
+fails=$(cat "$state" 2>/dev/null) || fails=0
+case $fails in ''|*[!0-9]*) fails=0 ;; esac
+
+if [ "$fails" -ge 2 ]; then
+  echo 0 >"$state" 2>/dev/null
+  logger -t nomos-greeter "graphical login failed twice, text login this time"
+  printf '\n  NomOS: Der grafische Login ist zweimal abgestürzt.\n  Hier mit Name und Passwort anmelden, niri startet danach normal.\n\n'
+  exec agreety --cmd niri-session
+fi
+
+start=$(date +%s)
+/usr/bin/noctalia-greeter-session
+rc=$?
+if [ "$rc" -ne 0 ] && [ $(($(date +%s) - start)) -lt 30 ]; then
+  echo $((fails + 1)) >"$state" 2>/dev/null
+  logger -t nomos-greeter "noctalia-greeter ended with $rc after a short time ($((fails + 1)). time)"
+else
+  echo 0 >"$state" 2>/dev/null
+fi
+exit "$rc"

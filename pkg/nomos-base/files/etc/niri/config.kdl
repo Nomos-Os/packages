@@ -1,0 +1,21 @@
+// NomOS default niri config (niri 26.04). Installed as /etc/niri/config.kdl and copied to
+// ~/.config/niri/config.kdl for every new user (/etc/skel). Docs: https://niri-wm.github.io/niri/
+//
+// The desktop is yami (bar, launcher, dock, lock and login screen). The include below brings its
+// niri look, keys, window rules and screens, written by yami-shell into ~/.config/yami/niri and
+// switched in yami's settings (Mod+S). What is written after the include wins.
+
+// yami: its niri look, keys, window rules, colours and screens (~/.config/yami/niri).
+// What you write below wins. `yami niri disconnect` takes these lines out.
+include optional=true "~/.config/yami/niri/yami.kdl"
+
+// ─── NomOS ─────────────────────────────────────────────────────────────────
+
+// Keep every clipboard format (images too) after the source app closes.
+spawn-at-startup "wl-clip-persist" "--clipboard" "regular"
+
+binds {
+    // foot is the NomOS terminal (yami would start kitty)
+    Mod+T hotkey-overlay-title="Terminal" { spawn "foot"; }
+    Mod+Return hotkey-overlay-title="Terminal" { spawn "foot"; }
+}

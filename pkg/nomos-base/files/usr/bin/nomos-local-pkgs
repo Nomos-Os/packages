@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Builds apps on this machine from Omarchy's package recipes (github.com/omacom/omarchy-pkgs, MIT)
+# that are in neither Arch nor the AUR, or where the AUR lags behind. Some may not be
+# redistributed, so the NomOS repo cannot ship them. Omarchy keeps the recipes current,
+# so each run picks up new releases.
+# Without arguments it rebuilds the installed ones that are older than their recipe;
+# named packages are built even when not installed yet (first install).
+# Usage: nomos-local-pkgs [package ...]
+set -euo pipefail
+pkgs=(openai-codex-desktop hermes-desktop herdr omawrite signed)
+cache=${XDG_CACHE_HOME:-$HOME/.cache}/nomos/omarchy-pkgs
+run() { if command -v mullvad-exclude >/dev/null; then mullvad-exclude "$@"; else "$@"; fi; }
+
+for p in "$@"; do
+  [[ " ${pkgs[*]} " == *" $p "* ]] || { echo "Kein lokales Rezept für $p (bekannt: ${pkgs[*]})" >&2; exit 1; }
+done
+todo=()
+for p in "${pkgs[@]}"; do
+  if pacman -Q "$p" >/dev/null 2>&1 || [[ " $* " == *" $p "* ]]; then todo+=("$p"); fi
+done
+[ ${#todo[@]} -gt 0 ] || exit 0
+
+if [ -d "$cache/.git" ]; then
+  run git -C "$cache" fetch -q --depth 1 origin master
+  git -C "$cache" reset -q --hard FETCH_HEAD
+else
+  mkdir -p "$cache"
+  run git clone -q --depth 1 --filter=blob:none --sparse https://github.com/omacom/omarchy-pkgs "$cache"
+fi
+git -C "$cache" sparse-checkout set "${pkgs[@]/#/pkgbuilds/}"
+
+for p in "${todo[@]}"; do
+  dir=$cache/pkgbuilds/$p
+  new=$(cd "$dir" && set +u && source ./PKGBUILD && echo "${epoch:+$epoch:}$pkgver-$pkgrel")
+  have=$(pacman -Q "$p" 2>/dev/null | awk '{print $2}' || true)
+  if [ -n "$have" ] && [ "$(vercmp "$new" "$have")" -le 0 ]; then echo "$p $have ist aktuell"; continue; fi
+  echo "== $p ${have:-neu} -> $new"
+  # Uncompressed: the package is installed right here, so compressing it only costs time
+  (cd "$dir" && export PKGEXT=.pkg.tar && run makepkg -si --noconfirm --needed --syncdeps) || { echo "!! $p: Bau fehlgeschlagen" >&2; continue; }
+  git -C "$cache" clean -fdxq "pkgbuilds/$p"
+done

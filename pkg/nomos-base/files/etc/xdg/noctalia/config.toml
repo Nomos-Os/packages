@@ -1,0 +1,31 @@
+# NomOS default Noctalia config. Noctalia merges ~/.config/noctalia/config.toml on top,
+# and settings changed in the GUI land in ~/.local/state/noctalia/settings.toml.
+
+[shell]
+telemetry_enabled = false     # no startup ping
+polkit_agent      = true      # password prompts for admin actions (niri has none of its own)
+setup_wizard_enabled = false  # defaults come from here
+time_format       = "{:%H:%M}"
+# Noctalia 5.6 keeps only one MIME type (text first) once the source app closes, so copied
+# images turn into their URL. wl-clip-persist (niri autostart) keeps all types instead.
+clipboard_keep_from_closed_apps = false
+corner_radius_scale = 0.25    # almost square corners
+popup_shadows       = false
+
+[theme]
+mode           = "dark"
+source         = "custom"
+custom_palette = "NomOS"      # palettes/NomOS.json next to this file: black and white, red only for signals
+
+[theme.templates]
+# Apps that follow the palette (Noctalia writes their colour files into ~/.config).
+builtin_ids = ["foot", "btop", "gtk3", "gtk4", "kcolorscheme"]
+
+[wallpaper]
+enabled = false   # plain background: niri's background-color shows through
+
+[weather]
+enabled = false   # would ask a weather service for your location
+
+[location]
+auto_locate = false

@@ -1,0 +1,123 @@
+# NomOS boot splash (Plymouth script plugin).
+# Near-black background, "NomOS" wordmark, a 1 px progress line, a plain password field.
+# Shapes are 1x1 pixel images scaled to size, text is rendered by Plymouth in Inter,
+# so everything stays sharp at any resolution. Red is used only for messages (errors).
+
+Window.SetBackgroundTopColor(0.055, 0.055, 0.055);     # #0e0e0e
+Window.SetBackgroundBottomColor(0.055, 0.055, 0.055);
+
+s = Math.Int(Window.GetHeight() / 1080 + 0.5);          # 1 on 1080p, 2 on 4K
+if (s < 1) s = 1;
+
+cx = Window.GetX() + Window.GetWidth() / 2;
+cy = Window.GetY() + Window.GetHeight() * 0.42;
+
+fun px(name, w, h) { return Image("px-" + name + ".png").Scale(w, h); }
+fun text(t, r, g, b, size) { return Image.Text(t, r, g, b, 1, "Inter " + size * s); }
+
+#----------------------------------------- Wordmark + progress line ----------------
+
+mark.image = text("NomOS", 0.902, 0.902, 0.902, 22);
+mark.sprite = Sprite(mark.image);
+mark.sprite.SetPosition(cx - mark.image.GetWidth() / 2, cy - mark.image.GetHeight() / 2, 10);
+
+line.w = 160 * s;
+line.x = cx - line.w / 2;
+line.y = cy + mark.image.GetHeight() / 2 + 14 * s;
+line.track = Sprite(px("2e2e2e", line.w, s));
+line.track.SetPosition(line.x, line.y, 10);
+line.bar = Sprite();
+line.bar.SetPosition(line.x, line.y, 11);
+
+fun progress_callback(duration, progress)
+{
+  w = Math.Int(line.w * progress);
+  if (w < 1) w = 1;
+  if (w != global.line.bar_w)
+  {
+    global.line.bar_w = w;
+    line.bar.SetImage(px("e6e6e6", w, s));
+  }
+}
+Plymouth.SetBootProgressFunction(progress_callback);
+
+#----------------------------------------- Password field -------------------------
+
+box.w = 280 * s;
+box.h = 36 * s;
+box.x = cx - box.w / 2;
+box.y = line.y + 56 * s;
+bullet.size = 6 * s;
+bullet.step = 12 * s;
+
+fun dialog_setup()
+{
+  local.d;
+  d.border[0] = Sprite(px("2e2e2e", box.w, s));            # top
+  d.border[0].SetPosition(box.x, box.y, 20);
+  d.border[1] = Sprite(px("2e2e2e", box.w, s));            # bottom
+  d.border[1].SetPosition(box.x, box.y + box.h - s, 20);
+  d.border[2] = Sprite(px("2e2e2e", s, box.h));            # left
+  d.border[2].SetPosition(box.x, box.y, 20);
+  d.border[3] = Sprite(px("2e2e2e", s, box.h));            # right
+  d.border[3].SetPosition(box.x + box.w - s, box.y, 20);
+  d.prompt = Sprite();
+  d.bullet_image = px("e6e6e6", bullet.size, bullet.size);
+  global.dialog = d;
+}
+
+fun dialog_opacity(o)
+{
+  for (i = 0; i < 4; i++) dialog.border[i].SetOpacity(o);
+  dialog.prompt.SetOpacity(o);
+  for (i = 0; dialog.bullet[i]; i++) dialog.bullet[i].SetOpacity(0);
+}
+
+fun display_normal_callback()
+{
+  if (global.dialog) dialog_opacity(0);
+}
+
+fun display_password_callback(prompt, bullets)
+{
+  if (!global.dialog) dialog_setup();
+  dialog_opacity(1);
+  img = text(prompt, 0.541, 0.541, 0.541, 11);
+  dialog.prompt.SetImage(img);
+  dialog.prompt.SetPosition(box.x, box.y - img.GetHeight() - 8 * s, 20);
+  max = Math.Int((box.w - 2 * bullet.step) / bullet.step);
+  for (i = 0; i < bullets || dialog.bullet[i]; i++)
+  {
+    if (!dialog.bullet[i])
+    {
+      dialog.bullet[i] = Sprite(dialog.bullet_image);
+      dialog.bullet[i].SetPosition(box.x + bullet.step + i * bullet.step,
+                                   box.y + box.h / 2 - bullet.size / 2, 21);
+    }
+    if (i < bullets && i < max) dialog.bullet[i].SetOpacity(1);
+    else dialog.bullet[i].SetOpacity(0);
+  }
+}
+
+Plymouth.SetDisplayNormalFunction(display_normal_callback);
+Plymouth.SetDisplayPasswordFunction(display_password_callback);
+
+#----------------------------------------- Messages (errors in red) ---------------
+
+message.sprite = Sprite();
+
+fun display_message_callback(t)
+{
+  img = text(t, 0.898, 0.282, 0.302, 11);
+  message.sprite.SetImage(img);
+  message.sprite.SetPosition(cx - img.GetWidth() / 2, box.y + box.h + 16 * s, 30);
+  message.sprite.SetOpacity(1);
+}
+
+fun hide_message_callback(t)
+{
+  message.sprite.SetOpacity(0);
+}
+
+Plymouth.SetDisplayMessageFunction(display_message_callback);
+Plymouth.SetHideMessageFunction(hide_message_callback);

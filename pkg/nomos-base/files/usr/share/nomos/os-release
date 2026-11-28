@@ -1,0 +1,8 @@
+NAME="NomOS"
+PRETTY_NAME="NomOS"
+ID=nomos
+ID_LIKE=arch
+BUILD_ID=rolling
+ANSI_COLOR="38;2;230;230;230"
+HOME_URL="https://github.com/Nomos-Os"
+LOGO=archlinux-logo

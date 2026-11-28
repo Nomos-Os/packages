@@ -1,0 +1,32 @@
+# Maintainer: NomOS
+# System defaults for NomOS: boot (initramfs hooks, Limine), performance tuning,
+# privacy settings, mise agent CLIs.
+# Desktop defaults for yami on niri (niri config, yami settings in /etc/skel). The Noctalia files and
+# nomos-greeter stay for machines that still run Noctalia.
+pkgname=nomos-base
+pkgver=0.3.4
+pkgrel=1
+pkgdesc="NomOS system defaults: boot, tuning, privacy, agent tooling"
+arch=('any')
+license=('MIT')
+depends=(
+  'plymouth' 'snapper' 'limine' 'limine-mkinitcpio-hook' 'limine-snapper-sync'
+  'zram-generator' 'networkmanager' 'pipewire' 'plocate' 'wl-clip-persist' 'inter-font'
+  'greetd-agreety' 'nomos-keyring'
+)
+backup=(
+  'etc/mkinitcpio.conf.d/00-nomos-hooks.conf'
+  'etc/limine-entry-tool.d/nomos.conf'
+  'etc/sysctl.d/90-nomos.conf'
+  'etc/mise/conf.d/nomos-tools.toml'
+  'etc/mise/conf.d/nomos.toml'
+)
+
+package() {
+  cp -a "$startdir/files/." "$pkgdir/"
+  find "$pkgdir" -type d -exec chmod 755 {} +
+  find "$pkgdir" -type f -exec chmod 644 {} +
+  chmod 755 "$pkgdir"/usr/bin/*
+  # New users start from the NomOS niri config (a real file: yami edits it in place)
+  install -Dm644 "$pkgdir/etc/niri/config.kdl" "$pkgdir/etc/skel/.config/niri/config.kdl"
+}
