@@ -4,7 +4,7 @@
 # Desktop defaults for yami on niri (niri config, yami settings in /etc/skel). The Noctalia files and
 # nomos-greeter stay for machines that still run Noctalia.
 pkgname=nomos-base
-pkgver=0.3.4
+pkgver=0.3.5
 pkgrel=1
 pkgdesc="NomOS system defaults: boot, tuning, privacy, agent tooling"
 arch=('any')
