@@ -28,6 +28,24 @@ pacman -Syu --noconfirm --needed base-devel git jq
 id builder >/dev/null 2>&1 || useradd -m builder
 echo 'builder ALL=(ALL) NOPASSWD: /usr/bin/pacman' > /etc/sudoers.d/builder
 install -d -o builder -g builder "$work" "$work/built"
+# Some PKGBUILDs query api.github.com (theia-electron), which allows few anonymous requests per
+# runner IP. A curl in front of /usr/bin/curl adds GH_TOKEN to those requests only. In CI that is
+# the build job's read-only token, so AUR code that reads it cannot change anything.
+if [ -n "${GH_TOKEN:-}" ]; then
+  install -m 400 -o builder -g builder /dev/null /home/builder/.github-token
+  printf '%s' "$GH_TOKEN" > /home/builder/.github-token
+  cat > /usr/local/bin/curl <<'EOF'
+#!/bin/sh
+for a in "$@"; do
+  case $a in https://api.github.com/*)
+    [ -r /home/builder/.github-token ] &&
+      exec /usr/bin/curl -H "Authorization: Bearer $(cat /home/builder/.github-token)" "$@" ;;
+  esac
+done
+exec /usr/bin/curl "$@"
+EOF
+  chmod 755 /usr/local/bin/curl
+fi
 cp /etc/pacman.conf /etc/pacman-official.conf   # official repos only, to tell AUR deps apart
 
 log "repo database"

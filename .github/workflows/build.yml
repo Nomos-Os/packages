@@ -7,14 +7,17 @@ on:
   schedule:
     - cron: "17 3 * * *"   # daily: picks up new AUR versions
   workflow_dispatch:
-permissions:
-  contents: write
 concurrency:
   group: build
   cancel-in-progress: false
 jobs:
+  # Two jobs: AUR packages run other people's code at build time, so the build job only gets a
+  # read token (for api.github.com, see build.sh). The write token lives in the publish job,
+  # which runs none of that code.
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     timeout-minutes: 300
     container: archlinux:base-devel
     env:
@@ -37,6 +40,25 @@ jobs:
         run: |
           printf '%s\n' "$GPG_SECRET" | gpg --batch --import
           ./build.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: repo
+          path: out
+          retention-days: 1
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OUT: ${{ github.workspace }}/out
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: repo
+          path: out
       - name: Veröffentlichen
         run: ./publish.sh
       - name: Fehlgeschlagene Apps
