@@ -51,7 +51,11 @@ if [ -n "${GPG_KEY:-}" ]; then   # pacman checks our signatures like a user's sy
   gpg --batch --armor --export "$GPG_KEY" | pacman-key --add -
   pacman-key --lsign-key "$GPG_KEY"
 fi
-{ echo; echo "[nomos]"; echo "SigLevel = $siglevel"; echo "Server = file://$out"
+# Packages built in this run exist only in $out, the others only on $REMOTE. As a plain Server,
+# $out is dropped after three misses in one transaction ("too many errors from disk") and a
+# package built minutes ago is then looked for on $REMOTE (404). A CacheServer is never dropped
+# for misses and is tried first; the Server line is still needed for the database.
+{ echo; echo "[nomos]"; echo "SigLevel = $siglevel"; echo "CacheServer = file://$out"; echo "Server = file://$out"
   if [ -n "${REMOTE:-}" ]; then echo "Server = $REMOTE"; fi; } >> /etc/pacman.conf
 pacman -Sy
 
