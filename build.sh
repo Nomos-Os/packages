@@ -126,7 +126,9 @@ build_aur() {  # AUR package base, its AUR dependencies first
   echo "$base" >> "$seen"
   [ -d "$dir" ] || sudo -u builder git clone -q --depth 1 "https://aur.archlinux.org/$base.git" "$dir"
   [ -f "$dir/PKGBUILD" ] || die "AUR-Paket $base gibt es nicht"
-  build_dir "$dir"
+  # Empty MKFLAGS: an own package (MKFLAGS=--nodeps) must not pass that on to its AUR dependencies,
+  # which do need their makedepends (limine-mkinitcpio-hook: gradle).
+  MKFLAGS= build_dir "$dir"
 }
 
 log "app-listen und schlüssel prüfen"
