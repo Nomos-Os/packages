@@ -1,10 +1,10 @@
 # Maintainer: NomOS
 # System defaults for NomOS: boot (initramfs hooks, Limine), performance tuning,
 # privacy settings, mise agent CLIs.
-# Desktop defaults for yami on niri (niri config, yami settings in /etc/skel). The Noctalia files and
-# nomos-greeter stay for machines that still run Noctalia.
+# Desktop defaults for yami on niri (niri config, yami settings in /etc/skel).
+# Shell: bash with starship, fzf, zoxide and eza (/usr/share/nomos/bash/rc, loaded from ~/.bashrc).
 pkgname=nomos-base
-pkgver=0.3.6
+pkgver=0.4.0
 pkgrel=1
 pkgdesc="NomOS system defaults: boot, tuning, privacy, agent tooling"
 arch=('any')
@@ -13,6 +13,7 @@ depends=(
   'plymouth' 'snapper' 'limine' 'limine-mkinitcpio-hook' 'limine-snapper-sync'
   'zram-generator' 'networkmanager' 'pipewire' 'plocate' 'wl-clip-persist' 'inter-font'
   'greetd-agreety' 'nomos-keyring'
+  'bash-completion' 'starship' 'fzf' 'zoxide' 'eza' 'bat'
 )
 backup=(
   'etc/mkinitcpio.conf.d/00-nomos-hooks.conf'

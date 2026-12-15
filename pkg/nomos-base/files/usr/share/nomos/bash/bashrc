@@ -1,0 +1,4 @@
+# ~/.bashrc: NomOS loads prompt, history, search and aliases from /usr/share/nomos/bash/rc.
+[[ $- == *i* ]] && [[ -r /usr/share/nomos/bash/rc ]] && . /usr/share/nomos/bash/rc
+
+# Your own settings below (they win over the NomOS ones):

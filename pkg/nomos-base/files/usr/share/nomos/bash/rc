@@ -1,0 +1,48 @@
+# NomOS bash for interactive shells: prompt, history, search, quick directory jumps.
+# ~/.bashrc loads this with one line; your own settings go below that line and win.
+# Every tool is optional: what is not installed is skipped.
+
+# History: large, no duplicates, shared between open terminals right away
+HISTSIZE=50000
+HISTFILESIZE=100000
+HISTCONTROL=ignoreboth:erasedups
+HISTTIMEFORMAT='%F %T  '
+shopt -s histappend cmdhist checkwinsize globstar
+PROMPT_COMMAND=("history -a" "${PROMPT_COMMAND[@]}")
+
+# Tab completion ignores case and lists choices at once
+bind 'set completion-ignore-case on'
+bind 'set show-all-if-ambiguous on'
+bind 'set colored-stats on'
+
+alias grep='grep --color=auto'
+alias diff='diff --color=auto'
+alias ip='ip -color=auto'
+if command -v eza >/dev/null; then
+  alias ls='eza --group-directories-first'
+  alias ll='eza -l --group-directories-first --git --time-style=long-iso'
+  alias la='eza -la --group-directories-first --git --time-style=long-iso'
+  alias lt='eza --tree --level=2 --group-directories-first'
+else
+  alias ls='ls --color=auto'
+  alias ll='ls -l --color=auto'
+  alias la='ls -la --color=auto'
+fi
+alias ..='cd ..'
+alias ...='cd ../..'
+
+# fzf: Ctrl+R searches the history, Ctrl+T inserts a file, Alt+C changes into a folder
+if command -v fzf >/dev/null; then
+  export FZF_DEFAULT_OPTS="--height=40% --layout=reverse --border=none --info=inline"
+  [ -r /usr/share/fzf/key-bindings.bash ] && . /usr/share/fzf/key-bindings.bash
+  [ -r /usr/share/fzf/completion.bash ] && . /usr/share/fzf/completion.bash
+fi
+
+# zoxide: "z name" jumps to a folder you used before, "zi" picks one with fzf
+command -v zoxide >/dev/null && eval "$(zoxide init bash)"
+
+# Prompt: starship with the NomOS look, unless you have your own ~/.config/starship.toml
+if command -v starship >/dev/null; then
+  [ -e "${XDG_CONFIG_HOME:-$HOME/.config}/starship.toml" ] || export STARSHIP_CONFIG=/usr/share/nomos/starship.toml
+  eval "$(starship init bash)"
+fi

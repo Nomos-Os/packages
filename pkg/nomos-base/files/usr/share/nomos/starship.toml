@@ -1,0 +1,38 @@
+# NomOS prompt: black and white, two lines, only what helps. Your own ~/.config/starship.toml wins.
+add_newline = true
+command_timeout = 300
+format = "$directory$git_branch$git_status$python$nodejs$rust$cmd_duration$line_break$character"
+
+[character]
+success_symbol = "[❯](bold white)"
+error_symbol = "[❯](bold red)"
+
+[directory]
+style = "bold white"
+truncation_length = 3
+truncation_symbol = "…/"
+
+[git_branch]
+format = "[$branch]($style) "
+style = "bright-black"
+
+[git_status]
+format = '([$all_status$ahead_behind]($style) )'
+style = "white"
+
+[python]
+format = "[py $version]($style) "
+style = "bright-black"
+
+[nodejs]
+format = "[node $version]($style) "
+style = "bright-black"
+
+[rust]
+format = "[rs $version]($style) "
+style = "bright-black"
+
+[cmd_duration]
+min_time = 3000
+format = "[$duration]($style) "
+style = "bright-black"
