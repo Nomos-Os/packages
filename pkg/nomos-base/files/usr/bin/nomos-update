@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# System update for NomOS, outside the Mullvad tunnel: repos, AUR, locally built apps, agent CLIs.
+# System update for NomOS, outside the Mullvad tunnel: repos, AUR, Flatpaks, locally built apps, agent CLIs.
 # Makes a snapshot first so a bad update can be rolled back at boot.
 set -euo pipefail
 run() { if command -v mullvad-exclude >/dev/null; then mullvad-exclude "$@"; else "$@"; fi; }
@@ -8,6 +8,11 @@ sudo snapper -c root create -t single -c number -d "vor update $(date +%F)"
 run sudo pacman -Syu
 # --sudoloop: long AUR builds would otherwise outlast sudo's timeout and fail at the install step
 if command -v yay >/dev/null; then run yay -Sua --sudoloop; fi
+# Flatpaks: system installation via sudo (already authenticated above), then the user's own
+if command -v flatpak >/dev/null; then
+  run sudo flatpak update --system --noninteractive
+  run flatpak update --user --noninteractive
+fi
 nomos-local-pkgs
 if command -v mise >/dev/null; then run mise upgrade --yes || true; fi
 echo "Update fertig."
