@@ -60,7 +60,10 @@ fi
 pacman -Sy
 
 sign=(); [ -n "${GPG_KEY:-}" ] && sign=(--sign --key "$GPG_KEY")
-declare -A seen=() wanted=() own=()
+declare -A own=()
+# Package bases already visited and package names the repo should keep. Files, not arrays, because
+# every app is built in a subshell (see below).
+seen=$work/seen wanted=$work/wanted; : > "$seen"; : > "$wanted"
 for p in "$here"/pkg/*/; do own[$(basename "$p")]=1; done
 
 in_repo() { pacman -Sl nomos | awk -v p="$1" '$2 == p {print $3}'; }
@@ -91,7 +94,7 @@ build_dir() {  # build one PKGBUILD directory (owned by builder) unless its vers
   aur_deps "$dir"
   ver=$(awk -F' = ' '/^\tepoch = /{e=$2":"} /^\tpkgver = /{v=$2} /^\tpkgrel = /{r=$2} END{print e v "-" r}' "$dir/.SRCINFO")
   mapfile -t names < <(awk -F' = ' '/^pkgname = /{print $2}' "$dir/.SRCINFO")
-  for n in "${names[@]}"; do wanted[$n]=1; done
+  printf '%s\n' "${names[@]}" >> "$wanted"
   if [ "$(in_repo "${names[0]}")" = "$ver" ]; then log "${names[0]} $ver: aktuell"; return; fi
   log "${names[0]}: baue $ver (im Repo: $(in_repo "${names[0]}"))"
   # Source signatures (validpgpkeys): use keys shipped with the PKGBUILD, else a keyserver.
@@ -119,8 +122,8 @@ build_dir() {  # build one PKGBUILD directory (owned by builder) unless its vers
 
 build_aur() {  # AUR package base, its AUR dependencies first
   local base=$1 dir=$work/$1
-  [ -z "${seen[$base]:-}" ] || return 0
-  seen[$base]=1
+  ! grep -qxF "$base" "$seen" || return 0
+  echo "$base" >> "$seen"
   [ -d "$dir" ] || sudo -u builder git clone -q --depth 1 "https://aur.archlinux.org/$base.git" "$dir"
   [ -f "$dir/PKGBUILD" ] || die "AUR-Paket $base gibt es nicht"
   build_dir "$dir"
@@ -142,21 +145,30 @@ log "app-listen ok: $(awk '!/^#/ && NF' "$here"/lists/*.txt | wc -l) Apps"
 
 mapfile -t list < <(awk '!/^#/ && $2 == "aur" {print $1}' "$here"/lists/*.txt)
 [ -z "${ONLY:-}" ] || read -ra list <<< "$ONLY"
+# One broken AUR app (upstream bug, rate-limited download) must not hold back the whole repo:
+# it is skipped and its last published version stays. The run still ends red (failed.txt).
+# set -e only works inside the subshell when the subshell is not itself a condition.
+failed=()
 for a in "${list[@]}"; do
   b=$(aur_base "$a"); [ -n "$b" ] || die "$a nicht im AUR"
-  build_aur "$b"
+  set +e; (set -e; build_aur "$b"); rc=$?; set -e
+  if [ $rc -ne 0 ]; then
+    log "$a: Bau fehlgeschlagen, alte Version bleibt"; failed+=("$a")
+    rm -f "$work"/built/*; pacman -Sy
+  fi
 done
 for p in "$here"/pkg/*/; do   # own packages last: they may depend on AUR ones (nomos-base: limine hooks)
-  name=$(basename "$p"); seen[$name]=1
+  name=$(basename "$p"); echo "$name" >> "$seen"
   rm -rf "${work:?}/$name"; cp -r "$p" "$work/$name"
   rm -rf "$work/$name"/{src,pkg} "$work/$name"/*.pkg.tar.*   # leftovers of local builds
   chown -R builder:builder "$work/$name"
   MKFLAGS=--nodeps build_dir "$work/$name"
 done
 
-if [ -z "${ONLY:-}" ]; then   # drop packages that are no longer wanted
+# Drop packages that are no longer wanted; not after a failed app, whose packages were not listed
+if [ -z "${ONLY:-}" ] && [ ${#failed[@]} -eq 0 ]; then
   for n in $(pacman -Sl nomos | awk '{print $2}'); do
-    [ -n "${wanted[$n]:-}" ] && continue
+    grep -qxF "$n" "$wanted" && continue
     log "entferne $n"; repo-remove -q "${sign[@]}" "$db" "$n"
   done
 fi
@@ -172,3 +184,8 @@ printf '%s\n' nomos.db nomos.db.sig nomos.files nomos.files.sig >> "$out/assets.
 [ -n "${GPG_KEY:-}" ] || sed -i '/\.sig$/d' "$out/assets.txt"
 pacman -Sl nomos
 log "fertig: $(pacman -Sl nomos | wc -l) Pakete in $out"
+rm -f "$out/failed.txt"
+if [ ${#failed[@]} -gt 0 ]; then
+  printf '%s\n' "${failed[@]}" > "$out/failed.txt"
+  log "nicht gebaut (alte Version bleibt): ${failed[*]}"
+fi

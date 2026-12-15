@@ -39,3 +39,9 @@ jobs:
           ./build.sh
       - name: Veröffentlichen
         run: ./publish.sh
+      - name: Fehlgeschlagene Apps
+        run: |
+          if [ -s "$OUT/failed.txt" ]; then
+            echo "::error::Nicht gebaut, alte Version bleibt: $(tr '\n' ' ' < "$OUT/failed.txt")"
+            exit 1
+          fi
