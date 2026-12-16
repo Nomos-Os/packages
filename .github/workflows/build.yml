@@ -1,7 +1,7 @@
 # Builds the NomOS package repo and publishes it as the release "x86_64".
-# Environment "signieren" (branch main only): secret GPG_SECRET, the armored secret signing key, and
-# GPG_SECRET_NEU, the next one while a key change is under way. Variable GPG_KEY: fingerprint of the
-# key that signs.
+# Environment "signieren" (branch main only): secret GPG_SECRET_NEU, the armored secret signing subkey.
+# GPG_SECRET is empty except during a key change, when both keys are loaded. Variable GPG_KEY:
+# fingerprint of the key that signs.
 name: Pakete bauen
 on:
   push:

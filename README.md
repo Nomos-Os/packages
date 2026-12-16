@@ -9,7 +9,6 @@ fertig gebaut und signiert.
 ```bash
 curl -fsSLO https://github.com/nomos-os/packages/raw/main/nomos.asc
 sudo pacman-key --add nomos.asc
-sudo pacman-key --lsign-key 725F2CC08F751AB93ADA2830B7639460FD216745
 sudo pacman-key --lsign-key BA2989BBD75F91AC0B849464DAA3768F05B61E7B
 ```
 
@@ -24,15 +23,15 @@ Server = https://github.com/nomos-os/packages/releases/download/$arch
 Danach `sudo pacman -S nomos-keyring` installieren. Ein Schlüsselwechsel kommt dann mit einem
 normalen Update.
 
-Die Fingerabdrücke der Schlüssel „NomOS Packages“:
+Der Fingerabdruck des Schlüssels „NomOS Packages“:
 
-| Schlüssel | Fingerabdruck |
-| --- | --- |
-| bisher | `725F 2CC0 8F75 1AB9 3ADA  2830 B763 9460 FD21 6745` |
-| neu, ab Dezember 2026 | `BA29 89BB D75F 91AC 0B84  9464 DAA3 768F 05B6 1E7B` |
+`BA29 89BB D75F 91AC 0B84  9464 DAA3 768F 05B6 1E7B`
 
-Der Wechsel läuft gerade. Bis er fertig ist, gelten beide. Vom neuen Schlüssel liegt beim Bauen nur ein
-Unterschlüssel zum Signieren, der Hauptschlüssel liegt nicht auf GitHub.
+Beim Bauen liegt nur ein Unterschlüssel zum Signieren, der Hauptschlüssel liegt nicht auf GitHub.
+
+Bis Dezember 2026 galt ein anderer Schlüssel: `725F 2CC0 8F75 1AB9 3ADA  2830 B763 9460 FD21 6745`.
+`nomos-keyring` sperrt ihn ab Version 20261217. Wer ein System von davor hat, das unser Repo jetzt
+ablehnt, liest den neuen Schlüssel mit den Befehlen oben ein.
 
 ## Wie gebaut wird
 

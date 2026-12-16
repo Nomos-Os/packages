@@ -2,7 +2,7 @@
 # The key that signs the NomOS package repo, as a pacman keyring. A new or revoked key then
 # reaches every system with a normal update (pacman-key --populate nomos in the install script).
 pkgname=nomos-keyring
-pkgver=20261216
+pkgver=20261217
 pkgrel=1
 pkgdesc="NomOS PGP keyring: the key that signs the NomOS package repo"
 arch=('any')
