@@ -1,9 +1,9 @@
 {
   "name": "Corporate Cyberpunk",
-  "description": "80er-Bildröhre: Schwarz, Blau, drei Streifen in Gelb, Orange, Rot, dahinter Europa",
+  "description": "80er-Konzernzentrale: Schwarz, kühles Blau, klare Schrift, dahinter Europa",
   "look": {
     "palette": "ash",
-    "accent": "#ffc41f",
+    "accent": "#7fa2ff",
     "tint": 0.0,
     "light": false,
     "glass": 1.0,
@@ -15,9 +15,11 @@
     "iconPixel": false,
     "wallKanji": false,
     "wallAccent": false,
-    "fontShell": "NomOS Saira",
-    "fontUi": "NomOS Saira",
-    "fontMono": "NomOS Martian Mono"
+    "fontShell": "NomOS Kontor",
+    "fontUi": "NomOS Kontor",
+    "fontMono": "IBM Plex Mono",
+    "dock": false,
+    "iconTheme": "NomOS-Cyberpunk"
   },
   "colors": {
     "bg": "#04050b",
@@ -26,15 +28,16 @@
     "surfaceHi": "#18224a",
     "border": "#2b3f86",
     "dim": "#8698cf",
-    "accent": "#ffc41f",
-    "onAccent": "#140b00",
-    "text": "#d5dcf2",
+    "accent": "#7fa2ff",
+    "onAccent": "#040817",
+    "text": "#dbe2f5",
     "textDim": "#a3b1dc",
-    "textFaint": "#6b7fc4",
-    "textHi": "#f4ecdc",
+    "textFaint": "#7a8ed2",
+    "textHi": "#ffffff",
     "warn": "#ff7468"
   },
   "wallpaper": "/usr/share/nomos/wallpapers/cyberpunk.webp",
+  "login": "/usr/share/nomos/login/cyberpunk.png",
   "niri": "/usr/share/nomos/themes/cyberpunk.kdl",
   "plymouth": "nomos-cyberpunk"
 }

@@ -4,7 +4,8 @@
 #   nomos-theme            list the themes
 #   nomos-theme graphit    apply one (all yami settings before are kept, see the last line it prints)
 # Themes live in /usr/share/nomos/themes (NAME.json: look = yami settings, colors, wallpaper;
-# optional: niri = extra window frame settings, plymouth = boot splash).
+# optional: niri = extra window frame settings, login = picture for the login screen,
+# plymouth = boot splash).
 # NomOS adds yami templates for Obsidian and zellij (/usr/share/nomos/yami-templates) and gives
 # Chromium the theme colour (a policy in /etc, so that step asks for sudo).
 set -euo pipefail
@@ -70,8 +71,9 @@ fi=${XDG_CONFIG_HOME:-$HOME/.config}/foot/foot.ini
 neu=$(jq -r '.look.fontMono // empty' "$f")
 if [ -f "$fi" ] && [ -n "$neu" ]; then
   ist=$(sed -n 's/^font=\([^:,]*\).*/\1/p' "$fi" | head -n1)
-  if [ -n "$ist" ] && [ "$ist" != "$neu" ] && jq -r '.look.fontMono // empty' "$dir"/*.json | grep -qxF "$ist"; then
-    sed -i "s/^font=$ist/font=$neu/" "$fi"
+  # "NomOS Martian Mono" was the cyberpunk font up to 0.6; size 9 was the NomOS default until then
+  if [ -n "$ist" ] && { jq -r '.look.fontMono // empty' "$dir"/*.json; echo "NomOS Martian Mono"; } | grep -xF "$ist" >/dev/null; then
+    sed -i "s/^font=$ist:size=9$/font=$ist:size=10/; s/^font=$ist/font=$neu/" "$fi"
   fi
 fi
 
@@ -112,6 +114,26 @@ if command -v chromium >/dev/null; then
       sudo install -d /etc/nomos-backup && sudo mv "$old" /etc/nomos-backup/chromium-color.json
     fi
   fi
+fi
+
+# Login screen: yami itself only shows the desktop picture there. For a theme with its own picture
+# greetd has to start /usr/lib/nomos/greet-session, so that is changed once, after a yes.
+look=/var/lib/yami-greet/look
+gc=/etc/greetd/config.toml
+alt='command = "/usr/libexec/yami/greet-session"'
+if [ -d "$look" ] && [ -w "$look" ]; then
+  if [ -n "$(jq -r '.login // ""' "$f")" ]; then
+    printf '%s\n' "$1" > "$look/nomos-login"
+    if [ -x /usr/lib/nomos/greet-session ] && grep -qxF "$alt" "$gc" 2>/dev/null; then
+      if [ -t 0 ]; then
+        read -rp "Auch den Anmeldebildschirm umstellen? Das braucht sudo. [j/N] " a || a=n
+      else a=n; fi
+      case $a in
+        j|J|ja|Ja) sudo sed -i "s|^$alt\$|command = \"/usr/lib/nomos/greet-session\"|" "$gc" ;;
+        *) echo "Anmeldebildschirm bleibt. Später umstellen: nomos-theme $1 noch einmal starten." ;;
+      esac
+    fi
+  else rm -f "$look/nomos-login"; fi
 fi
 
 # Boot splash: rebuilds the boot image, so it only runs when it changes and after a yes

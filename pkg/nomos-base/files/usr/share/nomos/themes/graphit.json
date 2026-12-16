@@ -1,6 +1,6 @@
 {
   "name": "Graphit",
-  "description": "Ruhig und schlicht: weiches Dunkelgrau, gebrochenes Weiß, IBM Plex",
+  "description": "Ruhig und schlicht: weiches Dunkelgrau, gebrochenes Weiß, IBM Plex, dahinter leise Europa",
   "look": {
     "palette": "ash",
     "accent": "#a3a3a3",
@@ -17,7 +17,9 @@
     "wallAccent": false,
     "fontShell": "IBM Plex Sans",
     "fontUi": "sans",
-    "fontMono": "IBM Plex Mono"
+    "fontMono": "IBM Plex Mono",
+    "dock": true,
+    "iconTheme": "NomOS-Graphit"
   },
   "colors": {
     "bg": "#161616",
@@ -25,14 +27,14 @@
     "surface": "#1f1f1f",
     "surfaceHi": "#292929",
     "border": "#303030",
-    "dim": "#8a8a8a",
+    "dim": "#929292",
     "accent": "#a3a3a3",
     "onAccent": "#161616",
     "text": "#d4d4d4",
-    "textDim": "#8a8a8a",
-    "textFaint": "#555555",
+    "textDim": "#b0b0b0",
+    "textFaint": "#929292",
     "textHi": "#ececec",
-    "warn": "#c9605a"
+    "warn": "#e07a73"
   },
   "wallpaper": "/usr/share/nomos/wallpapers/graphit.png"
 }

@@ -1,45 +1,26 @@
-// NomOS "Corporate Cyberpunk": three stripes around the focused window.
+// NomOS "Corporate Cyberpunk": one thin blue line around the focused window.
 // nomos-theme copies this to ~/.config/nomos/niri.kdl; niri reads it after yami's files.
 layout {
     gaps 16
-    // inner stripe, the only one that takes space from the window
     border {
         on
-        width 3
-        active-color   "#ffc41f"
+        width 2
+        active-color   "#7fa2ff"
         inactive-color "#22326c"
         urgent-color   "#ff7468"
     }
-    // middle stripe
-    focus-ring {
-        on
-        width 3
-        active-color   "#ff7d14"
-        inactive-color "#00000000"
-        urgent-color   "#ff7468"
-    }
-    // outer stripe: a hard shadow, 3 px wider than the ring
-    shadow {
-        on
-        softness 0
-        spread 6
-        offset x=0 y=0
-        draw-behind-window false
-        color          "#e3202c"
-        inactive-color "#00000000"
-    }
+    focus-ring { off; }
+    shadow { off; }
 }
 window-rule {
     geometry-corner-radius 12
     clip-to-geometry true
     draw-border-with-background false
 }
-// Games and other fullscreen programs: no stripes
+// Games and other fullscreen programs: no line
 window-rule {
     match app-id=r#"^steam_app_"#
     match app-id=r#"^gamescope$"#
     geometry-corner-radius 0
     border { off; }
-    focus-ring { off; }
-    shadow { off; }
 }

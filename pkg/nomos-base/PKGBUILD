@@ -5,19 +5,20 @@
 # Shell: bash with starship, fzf, zoxide and eza (/usr/share/nomos/bash/rc, loaded from ~/.bashrc).
 # Themes: nomos-theme NAME (/usr/share/nomos/themes) sets yami's look and colours; yami recolours
 # the apps, NomOS adds templates for Obsidian and zellij and Chromium's theme colour. A theme can
-# also bring a window frame for niri and a boot splash ("cyberpunk" does).
+# also bring a window frame for niri, a login picture and a boot splash ("cyberpunk" does).
+# Icons: NomOS-Graphit and NomOS-Cyberpunk draw folders, documents and terminals, the rest is inherited.
 pkgname=nomos-base
-pkgver=0.6.0
+pkgver=0.7.0
 pkgrel=1
 pkgdesc="NomOS system defaults: boot, tuning, privacy, agent tooling"
 arch=('any')
-license=('MIT' 'OFL-1.1')  # OFL: the fonts in /usr/share/fonts/nomos
+license=('MIT' 'LicenseRef-GUST-Font-1.0')  # GUST: the fonts in /usr/share/fonts/nomos
 depends=(
   'plymouth' 'snapper' 'limine' 'limine-mkinitcpio-hook' 'limine-snapper-sync'
   'zram-generator' 'networkmanager' 'pipewire' 'plocate' 'wl-clip-persist' 'inter-font'
   'greetd-agreety' 'nomos-keyring'
   'bash-completion' 'starship' 'fzf' 'zoxide' 'eza' 'bat'
-  'jq' 'ttf-ibm-plex'
+  'jq' 'ttf-ibm-plex' 'adwaita-icon-theme'
 )
 backup=(
   'etc/mkinitcpio.conf.d/00-nomos-hooks.conf'
@@ -31,7 +32,7 @@ package() {
   cp -a "$startdir/files/." "$pkgdir/"
   find "$pkgdir" -type d -exec chmod 755 {} +
   find "$pkgdir" -type f -exec chmod 644 {} +
-  chmod 755 "$pkgdir"/usr/bin/*
+  chmod 755 "$pkgdir"/usr/bin/* "$pkgdir"/usr/lib/nomos/*
   # New users start from the NomOS niri config (a real file: yami edits it in place)
   install -Dm644 "$pkgdir/etc/niri/config.kdl" "$pkgdir/etc/skel/.config/niri/config.kdl"
 }

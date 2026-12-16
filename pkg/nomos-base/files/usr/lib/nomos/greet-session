@@ -1,0 +1,20 @@
+#!/bin/sh
+# NomOS login: yami's login screen, with the login picture of the active theme if it has one.
+# yami itself only knows "the desktop picture" or "none". nomos-theme writes the theme's name to
+# $L/nomos-login; that folder belongs to the user, so only a plain name is taken from it.
+# The picture is shown as it is and without the big clock, which would sit on top of it.
+# Whatever goes wrong here, yami's own login screen starts as usual.
+umask 077
+L=/var/lib/yami-greet/look
+n=$(head -c 40 "$L/nomos-login" 2>/dev/null | head -n1)
+case $n in
+  '' | *[!a-z0-9-]*) ;;
+  *)
+    p=/usr/share/nomos/login/$n.png
+    d=${XDG_RUNTIME_DIR:-/nonexistent}/nomos-look
+    if [ -r "$p" ] && [ -r "$L/look.json" ] && mkdir -p "$d" \
+       && jq '.greetDim = 0 | .greetClock = false' "$L/look.json" > "$d/look.json" && cp "$p" "$d/wall.png"; then
+      export YAMI_GREET_LOOK="$d"
+    fi ;;
+esac 2>/dev/null
+exec /usr/libexec/yami/greet-session

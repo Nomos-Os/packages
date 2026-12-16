@@ -61,8 +61,8 @@ run -e IN=/out/aur -e OUT=/out/repo $img /src/sign.sh
 
 ## Lizenzen und Quellcode
 
-Die eigenen Dateien stehen unter der MIT-Lizenz. Ausnahme sind die angepassten Schriften NomOS Saira und
-NomOS Martian Mono in `nomos-base`: Sie stehen wie ihre Originale unter der SIL Open Font License 1.1. Die Programme behalten ihre eigenen Lizenzen. Welche das
+Die eigenen Dateien stehen unter der MIT-Lizenz. Ausnahme ist die angepasste Schrift NomOS Kontor in
+`nomos-base`, gebaut aus TeX Gyre Heros: Sie steht wie ihr Original unter der GUST Font License. Die Programme behalten ihre eigenen Lizenzen. Welche das
 sind und wo der Quellcode liegt, steht für jedes Paket auf der
 [Release-Seite](https://github.com/Nomos-Os/packages/releases/tag/x86_64). Die Liste entsteht bei jedem Bau
 neu aus der Paketdatenbank und `lists/quellen.txt`.
