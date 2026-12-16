@@ -25,11 +25,11 @@
     "surface": "#1f1f1f",
     "surfaceHi": "#292929",
     "border": "#303030",
-    "dim": "#7a7a7a",
+    "dim": "#8a8a8a",
     "accent": "#a3a3a3",
     "onAccent": "#161616",
     "text": "#d4d4d4",
-    "textDim": "#7a7a7a",
+    "textDim": "#8a8a8a",
     "textFaint": "#555555",
     "textHi": "#ececec",
     "warn": "#c9605a"
