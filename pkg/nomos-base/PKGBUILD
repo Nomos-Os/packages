@@ -6,7 +6,7 @@
 # Themes: nomos-theme NAME (/usr/share/nomos/themes) sets yami's look and colours; yami recolours
 # the apps, NomOS adds templates for Obsidian and zellij and Chromium's theme colour.
 pkgname=nomos-base
-pkgver=0.5.1
+pkgver=0.5.2
 pkgrel=1
 pkgdesc="NomOS system defaults: boot, tuning, privacy, agent tooling"
 arch=('any')

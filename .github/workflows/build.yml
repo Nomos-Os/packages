@@ -1,5 +1,7 @@
 # Builds the NomOS package repo and publishes it as the release "x86_64".
-# Secret GPG_SECRET: armored secret signing key. Variable GPG_KEY: its fingerprint.
+# Environment "signieren" (branch main only): secret GPG_SECRET, the armored secret signing key, and
+# GPG_SECRET_NEU, the next one while a key change is under way. Variable GPG_KEY: fingerprint of the
+# key that signs.
 name: Pakete bauen
 on:
   push:
@@ -7,13 +9,22 @@ on:
   schedule:
     - cron: "17 3 * * *"   # daily: picks up new AUR versions
   workflow_dispatch:
+    inputs:
+      neu_signieren:
+        description: "Alle veröffentlichten Pakete neu signieren (nach einem Schlüsselwechsel)"
+        type: boolean
+        default: false
 concurrency:
   group: build
   cancel-in-progress: false
+env:
+  REMOTE: https://github.com/${{ github.repository }}/releases/download/x86_64
+  DB: db
 jobs:
-  # Two jobs: AUR packages run other people's code at build time, so the build job only gets a
-  # read token (for api.github.com, see build.sh). The write token lives in the publish job,
-  # which runs none of that code.
+  # Three jobs, each on its own machine, because AUR packages run other people's code at build time:
+  # build    runs that code. Only a read token (for api.github.com, see build.sh), no key.
+  # sign     has the signing key. Runs none of that code, only checks and signs the result.
+  # publish  has the write token, but no key.
   build:
     runs-on: ubuntu-latest
     permissions:
@@ -22,37 +33,67 @@ jobs:
     container: archlinux:base-devel
     env:
       GH_TOKEN: ${{ github.token }}
-      OUT: ${{ github.workspace }}/out
-      REMOTE: https://github.com/${{ github.repository }}/releases/download/x86_64
-      GPG_KEY: ${{ vars.GPG_KEY }}
     steps:
       - name: Werkzeuge
         run: pacman -Syu --noconfirm --needed git github-cli
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Letzte Paketdatenbank
         run: |
-          mkdir -p "$OUT"
-          gh release download x86_64 -R "$GITHUB_REPOSITORY" -D "$OUT" -p "nomos.db*" -p "nomos.files*" \
+          gh release download x86_64 -R "$GITHUB_REPOSITORY" -D "$DB" -p "nomos.db*" -p "nomos.files*" \
             || echo "noch kein Release: erster Lauf"
-      - name: Bauen und signieren
+      - name: AUR-Pakete bauen
         env:
-          GPG_SECRET: ${{ secrets.GPG_SECRET }}
+          OUT: aur
+        run: ./build.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: aur
+          path: aur
+          retention-days: 1
+  sign:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: signieren
+    permissions:
+      contents: read
+    container: archlinux:base-devel
+    steps:
+      - name: Werkzeuge
+        run: pacman -Syu --noconfirm --needed git github-cli
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Not from the build job: the database is downloaded again and its signature checked
+      - name: Letzte Paketdatenbank
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          printf '%s\n' "$GPG_SECRET" | gpg --batch --import
-          ./build.sh
+          gh release download x86_64 -R "$GITHUB_REPOSITORY" -D "$DB" -p "nomos.db*" -p "nomos.files*" \
+            || echo "noch kein Release: erster Lauf"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: aur
+          path: aur
+      - name: Prüfen und signieren
+        env:
+          IN: aur
+          OUT: out
+          RESIGN: ${{ inputs.neu_signieren && '1' || '' }}
+          GPG_KEY: ${{ vars.GPG_KEY }}
+          GPG_SECRET: ${{ secrets.GPG_SECRET }}
+          GPG_SECRET_NEU: ${{ secrets.GPG_SECRET_NEU }}
+        run: ./sign.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: repo
           path: out
           retention-days: 1
   publish:
-    needs: build
+    needs: sign
     runs-on: ubuntu-latest
     permissions:
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
-      OUT: ${{ github.workspace }}/out
+      OUT: out
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2

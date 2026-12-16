@@ -1,20 +1,29 @@
 #!/usr/bin/env bash
-# Build the NomOS package repository: every PKGBUILD in pkg/ and every AUR app in the app lists
-# (lists/*.txt, source "aur"), plus the AUR packages they depend on. First it checks that every
-# app in the lists still exists in Arch or the AUR, so a broken list fails the build early. Packages and database are signed. Only packages whose
-# version is not in the repo yet get built, so a run without upstream changes is quick.
+# Build the AUR part of the NomOS package repository: every AUR app in the app lists (lists/*.txt,
+# source "aur"), plus the AUR packages that these apps and our own packages depend on. First it
+# checks that every app in the lists still exists in Arch or the AUR, so a broken list fails the
+# build early. Only packages whose version is not in the repo yet get built, so a run without
+# upstream changes is quick.
+#
+# PKGBUILDs from the AUR are other people's code and can become root in this container. So nothing
+# here may be worth stealing or be trusted later: no signing key, no write token. The packages come
+# out unsigned; sign.sh checks and signs them in another container and builds our own packages there.
 #
 # Runs as root in a throwaway Arch container (archlinux:base-devel), locally or in CI. Env:
-#   OUT      repo directory; may hold nomos.db and nomos.files of the last run (default ./out)
+#   DB       directory with nomos.db, nomos.files and their .sig of the published repo
+#            (optional: without them everything gets built)
+#   OUT      result: neu/*.pkg.tar.zst, wanted.txt (names the repo should keep), failed.txt
+#            (default ./out/aur)
 #   REMOTE   URL of the published repo, so packages not rebuilt now can still serve as build
 #            dependencies (optional)
-#   GPG_KEY  signing key id; its secret key must be in root's keyring (optional: unsigned test)
 #   ONLY     space separated subset of the AUR apps to build, for quick local tests (optional)
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-out=$(realpath -m "${OUT:-$here/out}")
-db="$out/nomos.db.tar.gz"
+out=$(realpath -m "${OUT:-$here/out/aur}")
 work=/home/builder/work
+DB=${DB:+$(realpath -m "$DB")}
+repo=/var/lib/nomos-repo   # local repo of this run: the published database plus what gets built now
+db="$repo/nomos.db.tar.gz"
 log() { echo "== $*"; }
 die() { echo "!! $*" >&2; exit 1; }
 
@@ -49,35 +58,30 @@ fi
 cp /etc/pacman.conf /etc/pacman-official.conf   # official repos only, to tell AUR deps apart
 
 log "repo database"
-mkdir -p "$out"
-for d in db files; do   # a published (downloaded) database is a plain file, repo-add wants .tar.gz
-  for s in "" .sig; do
-    f=$out/nomos.$d$s
-    if [ -f "$f" ] && [ ! -L "$f" ]; then mv "$f" "$out/nomos.$d.tar.gz$s"; fi
-  done
-  if [ ! -f "$out/nomos.$d.tar.gz" ]; then   # first run: empty database
-    tar -czf "$out/nomos.$d.tar.gz" -T /dev/null
-    if [ -n "${GPG_KEY:-}" ]; then gpg --batch --yes --detach-sign -u "$GPG_KEY" "$out/nomos.$d.tar.gz"; fi
+rm -rf "${out:?}/neu"; mkdir -p "$out/neu" "$repo"; rm -f "$out/wanted.txt" "$out/failed.txt"
+pacman-key --init
+pacman-key --add "$here/nomos.asc"
+cut -d: -f1 "$here/pkg/nomos-keyring/files/usr/share/pacman/keyrings/nomos-trusted" |
+  while read -r k; do pacman-key --lsign-key "$k"; done
+for d in db files; do   # the published database is a plain file, repo-add wants .tar.gz
+  if [ -n "${DB:-}" ] && [ -f "$DB/nomos.$d" ]; then
+    pacman-key --verify "$DB/nomos.$d.sig" "$DB/nomos.$d" || die "Signatur von nomos.$d ist ungültig"
+    cp "$DB/nomos.$d" "$repo/nomos.$d.tar.gz"
+  else
+    tar -czf "$repo/nomos.$d.tar.gz" -T /dev/null   # first run: empty database
   fi
-  ln -sfn "nomos.$d.tar.gz" "$out/nomos.$d"
-  if [ -f "$out/nomos.$d.tar.gz.sig" ]; then ln -sfn "nomos.$d.tar.gz.sig" "$out/nomos.$d.sig"; fi
+  ln -sfn "nomos.$d.tar.gz" "$repo/nomos.$d"
 done
-siglevel="Optional TrustAll"
-if [ -n "${GPG_KEY:-}" ]; then   # pacman checks our signatures like a user's system would
-  siglevel=Required
-  pacman-key --init
-  gpg --batch --armor --export "$GPG_KEY" | pacman-key --add -
-  pacman-key --lsign-key "$GPG_KEY"
-fi
-# Packages built in this run exist only in $out, the others only on $REMOTE. As a plain Server,
-# $out is dropped after three misses in one transaction ("too many errors from disk") and a
+# Packages built in this run exist only in $repo, the others only on $REMOTE. As a plain Server,
+# $repo is dropped after three misses in one transaction ("too many errors from disk") and a
 # package built minutes ago is then looked for on $REMOTE (404). A CacheServer is never dropped
 # for misses and is tried first; the Server line is still needed for the database.
-{ echo; echo "[nomos]"; echo "SigLevel = $siglevel"; echo "CacheServer = file://$out"; echo "Server = file://$out"
+# Optional: fresh packages are unsigned here. Published ones are still checked, against their
+# signature and against the checksum in the database verified above.
+{ echo; echo "[nomos]"; echo "SigLevel = Optional"; echo "CacheServer = file://$repo"; echo "Server = file://$repo"
   if [ -n "${REMOTE:-}" ]; then echo "Server = $REMOTE"; fi; } >> /etc/pacman.conf
 pacman -Sy
 
-sign=(); [ -n "${GPG_KEY:-}" ] && sign=(--sign --key "$GPG_KEY")
 declare -A own=()
 # Package bases already visited and package names the repo should keep. Files, not arrays, because
 # every app is built in a subshell (see below).
@@ -124,16 +128,15 @@ build_dir() {  # build one PKGBUILD directory (owned by builder) unless its vers
       sudo -u builder gpg --batch --keyserver hkps://keyserver.ubuntu.com --recv-keys "$k" || true
   done
   # --rmdeps keeps the container clean between builds (CI disk space, no conflicting deps).
-  # Own packages only ship files and need no dependencies to build (MKFLAGS=--nodeps).
-  (cd "$dir" && sudo -u builder env PKGDEST="$work/built" makepkg ${MKFLAGS:---syncdeps --rmdeps} --noconfirm --force)
+  (cd "$dir" && sudo -u builder env PKGDEST="$work/built" makepkg --syncdeps --rmdeps --noconfirm --force)
   rm -rf "$dir/src" "$dir/pkg"; pacman -Scc --noconfirm >/dev/null
   for f in "$work"/built/*.pkg.tar.zst; do
     # GitHub renames release files with characters like ':' (epoch) or '+', so pacman would
     # not find them. The name inside the repo database is what pacman downloads.
     n=$(basename "$f" | tr -c 'A-Za-z0-9._\n-' '.')
-    mv "$f" "$out/$n"
-    if [ -n "${GPG_KEY:-}" ]; then gpg --batch --yes --detach-sign -u "$GPG_KEY" "$out/$n"; fi
-    repo-add -q -R "${sign[@]}" "$db" "$out/$n"
+    mv "$f" "$repo/$n"
+    cp "$repo/$n" "$out/neu/$n"
+    repo-add -q -R "$db" "$repo/$n"
   done
   pacman -Sy
 }
@@ -144,9 +147,7 @@ build_aur() {  # AUR package base, its AUR dependencies first
   echo "$base" >> "$seen"
   [ -d "$dir" ] || sudo -u builder git clone -q --depth 1 "https://aur.archlinux.org/$base.git" "$dir"
   [ -f "$dir/PKGBUILD" ] || die "AUR-Paket $base gibt es nicht"
-  # Empty MKFLAGS: an own package (MKFLAGS=--nodeps) must not pass that on to its AUR dependencies,
-  # which do need their makedepends (limine-mkinitcpio-hook: gradle).
-  MKFLAGS= build_dir "$dir"
+  build_dir "$dir"
 }
 
 log "app-listen und schlüssel prüfen"
@@ -159,11 +160,15 @@ while read -r p src; do
     aur)  [ -n "$(aur_base "$p")" ] || bad+=("$p (nicht im AUR)") ;;
     *)    bad+=("$p (Quelle '$src' unbekannt)") ;;
   esac
-done < <(awk '!/^#/ && NF {print $1, $2}' "$here"/lists/*.txt)
+done < <(awk '!/^#/ && NF {print $1, $2}' "$here"/lists/apps-*.txt)
+# Every app we hand out needs a line that says where its source code is (licences, see README)
+while read -r p; do
+  grep -q "^$p " "$here/lists/quellen.txt" || bad+=("$p (fehlt in lists/quellen.txt)")
+done < <(awk '!/^#/ && $2 == "aur" {print $1}' "$here"/lists/apps-*.txt)
 [ ${#bad[@]} -eq 0 ] || die "App-Listen kaputt: ${bad[*]}"
-log "app-listen ok: $(awk '!/^#/ && NF' "$here"/lists/*.txt | wc -l) Apps"
+log "app-listen ok: $(awk '!/^#/ && NF' "$here"/lists/apps-*.txt | wc -l) Apps"
 
-mapfile -t list < <(awk '!/^#/ && $2 == "aur" {print $1}' "$here"/lists/*.txt)
+mapfile -t list < <(awk '!/^#/ && $2 == "aur" {print $1}' "$here"/lists/apps-*.txt)
 [ -z "${ONLY:-}" ] || read -ra list <<< "$ONLY"
 # One broken AUR app (upstream bug, rate-limited download) must not hold back the whole repo:
 # it is skipped and its last published version stays. The run still ends red (failed.txt).
@@ -177,35 +182,19 @@ for a in "${list[@]}"; do
     rm -f "$work"/built/*; pacman -Sy
   fi
 done
-for p in "$here"/pkg/*/; do   # own packages last: they may depend on AUR ones (nomos-base: limine hooks)
-  name=$(basename "$p"); echo "$name" >> "$seen"
-  rm -rf "${work:?}/$name"; cp -r "$p" "$work/$name"
-  rm -rf "$work/$name"/{src,pkg} "$work/$name"/*.pkg.tar.*   # leftovers of local builds
-  chown -R builder:builder "$work/$name"
-  MKFLAGS=--nodeps build_dir "$work/$name"
+log "AUR-Abhängigkeiten der eigenen Pakete"   # nomos-base: limine hooks
+for p in "$here"/pkg/*/; do
+  name=$(basename "$p")
+  rm -rf "${work:?}/$name"; cp -r "$p" "$work/$name"; chown -R builder:builder "$work/$name"
+  (cd "$work/$name" && sudo -u builder makepkg --printsrcinfo > .SRCINFO)
+  aur_deps "$work/$name"
 done
 
-# Drop packages that are no longer wanted; not after a failed app, whose packages were not listed
-if [ -z "${ONLY:-}" ] && [ ${#failed[@]} -eq 0 ]; then
-  for n in $(pacman -Sl nomos | awk '{print $2}'); do
-    grep -qxF "$n" "$wanted" && continue
-    log "entferne $n"; repo-remove -q "${sign[@]}" "$db" "$n"
-  done
-fi
-
-log "dateien für die Veröffentlichung"
-for d in db files; do   # GitHub cannot store symlinks: real copies under the names pacman asks for
-  cp --remove-destination "$out/nomos.$d.tar.gz" "$out/nomos.$d"
-  if [ -f "$out/nomos.$d.tar.gz.sig" ]; then cp --remove-destination "$out/nomos.$d.tar.gz.sig" "$out/nomos.$d.sig"; fi
-done
-# assets.txt: everything the published repo must contain (publish.sh deletes the rest)
-{ tar -xOzf "$db" --wildcards '*/desc' 2>/dev/null || true; } | awk '/^%FILENAME%$/{getline; print; print $0 ".sig"}' > "$out/assets.txt"
-printf '%s\n' nomos.db nomos.db.sig nomos.files nomos.files.sig >> "$out/assets.txt"
-[ -n "${GPG_KEY:-}" ] || sed -i '/\.sig$/d' "$out/assets.txt"
-pacman -Sl nomos
-log "fertig: $(pacman -Sl nomos | wc -l) Pakete in $out"
-rm -f "$out/failed.txt"
+# Only a full run knows every package the repo should keep; without this file nothing is removed
+if [ -z "${ONLY:-}" ]; then sort -u "$wanted" > "$out/wanted.txt"; fi
+: > "$out/failed.txt"
 if [ ${#failed[@]} -gt 0 ]; then
   printf '%s\n' "${failed[@]}" > "$out/failed.txt"
   log "nicht gebaut (alte Version bleibt): ${failed[*]}"
 fi
+log "fertig: $(find "$out/neu" -name '*.pkg.tar.zst' | wc -l) neue Pakete in $out/neu"

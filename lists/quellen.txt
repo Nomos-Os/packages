@@ -1,0 +1,21 @@
+# Where the source code of each AUR package is. Goes into the list on the release page, because the
+# GPL, AGPL and MPL require it next to the programs. Format: <package base> <url>  # <remark>
+# {ver} is the version without epoch and package release. Packages without a line (small libraries)
+# get the project page from the package itself. build.sh requires a line for every app in the lists.
+waterfox-bin            https://github.com/BrowserWorks/waterfox/tree/{ver}
+betterbird-bin          https://github.com/Betterbird/thunderbird-patches/tags  # Patches auf Thunderbird, dessen Quellcode dort verlinkt ist
+zen-browser-bin         https://github.com/zen-browser/desktop/tree/{ver}
+tutanota-desktop-bin    https://github.com/tutao/tutanota/tree/tutanota-desktop-release-{ver}
+session-desktop-bin     https://github.com/session-foundation/session-desktop/tree/v{ver}
+proton-pass-bin         https://github.com/ProtonMail/WebClients/tree/proton-pass@{ver}/applications/pass-desktop
+proton-mail-bin         https://github.com/ProtonMail/WebClients/tree/main/applications/inbox-desktop
+lumo-bin                https://github.com/ProtonMail/WebClients/tree/main/applications/lumo  # Lumo Web-App
+triliumnext-bin         https://github.com/TriliumNext/Trilium/tree/v{ver}
+localsend-bin           https://github.com/localsend/localsend/tree/v{ver}
+mistral-vibe-bin        https://github.com/mistralai/mistral-vibe/tree/v{ver}
+nomacs                  https://github.com/nomacs/nomacs/tree/{ver}
+alpaca-ai               https://github.com/Jeffser/Alpaca/tree/{ver}
+theia-electron          https://github.com/eclipse-theia/theia/tree/v{ver}
+limine-mkinitcpio-hook  https://gitlab.com/Zesko/limine-entry-tool/-/tree/{ver}
+limine-snapper-sync     https://gitlab.com/Zesko/limine-snapper-sync/-/tree/{ver}
+yami-bin                https://github.com/Trendorin/yami/tree/v{ver}

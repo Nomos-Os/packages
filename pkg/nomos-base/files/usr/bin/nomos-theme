@@ -47,6 +47,8 @@ yami templates >/dev/null
 css=${XDG_DATA_HOME:-$HOME/.local/share}/nomos/obsidian/theme.css
 obs=${XDG_CONFIG_HOME:-$HOME/.config}/obsidian/obsidian.json
 mode=$(jq -r 'if .look.light then "moonstone" else "obsidian" end' "$f")
+# Obsidian's own accent colour wins over the theme's for checkboxes, links and highlights
+accent=$(jq -r '.colors.accent // empty' "$f")
 if [ -r "$obs" ] && [ -r "$css" ]; then
   jq -r '.vaults[].path' "$obs" | while read -r v; do
     [ -d "$v/.obsidian" ] || continue
@@ -56,7 +58,8 @@ if [ -r "$obs" ] && [ -r "$css" ]; then
       > "$v/.obsidian/themes/NomOS/manifest.json"
     a=$v/.obsidian/appearance.json   # "obsidian" = dark base, "moonstone" = light
     [ -f "$a" ] || echo '{}' > "$a"
-    jq --arg m "$mode" '.cssTheme = "NomOS" | .theme = $m' "$a" > "$a.tmp" && mv "$a.tmp" "$a"
+    jq --arg m "$mode" --arg c "$accent" '.cssTheme = "NomOS" | .theme = $m
+      | if $c != "" then .accentColor = $c else . end' "$a" > "$a.tmp" && mv "$a.tmp" "$a"
   done
 fi
 
