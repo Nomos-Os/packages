@@ -1,0 +1,40 @@
+{
+  "name": "Corporate Cyberpunk",
+  "description": "80er-Bildröhre: Schwarz, Blau, drei Streifen in Gelb, Orange, Rot, dahinter Europa",
+  "look": {
+    "palette": "ash",
+    "accent": "#ffc41f",
+    "tint": 0.0,
+    "light": false,
+    "glass": 1.0,
+    "blurShell": true,
+    "blurTerm": false,
+    "animations": true,
+    "animSpeed": 0.8,
+    "scanlines": false,
+    "iconPixel": false,
+    "wallKanji": false,
+    "wallAccent": false,
+    "fontShell": "NomOS Saira",
+    "fontUi": "NomOS Saira",
+    "fontMono": "NomOS Martian Mono"
+  },
+  "colors": {
+    "bg": "#04050b",
+    "panel": "#090c18",
+    "surface": "#0f1528",
+    "surfaceHi": "#18224a",
+    "border": "#2b3f86",
+    "dim": "#8698cf",
+    "accent": "#ffc41f",
+    "onAccent": "#140b00",
+    "text": "#d5dcf2",
+    "textDim": "#a3b1dc",
+    "textFaint": "#6b7fc4",
+    "textHi": "#f4ecdc",
+    "warn": "#ff7468"
+  },
+  "wallpaper": "/usr/share/nomos/wallpapers/cyberpunk.webp",
+  "niri": "/usr/share/nomos/themes/cyberpunk.kdl",
+  "plymouth": "nomos-cyberpunk"
+}

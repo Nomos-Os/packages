@@ -3,7 +3,8 @@
 # (bar, GTK, Qt, terminals, btop, and every program with a yami template).
 #   nomos-theme            list the themes
 #   nomos-theme graphit    apply one (all yami settings before are kept, see the last line it prints)
-# Themes live in /usr/share/nomos/themes (NAME.json: look = yami settings, colors, wallpaper).
+# Themes live in /usr/share/nomos/themes (NAME.json: look = yami settings, colors, wallpaper;
+# optional: niri = extra window frame settings, plymouth = boot splash).
 # NomOS adds yami templates for Obsidian and zellij (/usr/share/nomos/yami-templates) and gives
 # Chromium the theme colour (a policy in /etc, so that step asks for sudo).
 set -euo pipefail
@@ -63,6 +64,37 @@ if [ -r "$obs" ] && [ -r "$css" ]; then
   done
 fi
 
+# foot: yami colours it but leaves the font alone. Only a font of a NomOS theme is replaced,
+# one that was chosen by hand stays.
+fi=${XDG_CONFIG_HOME:-$HOME/.config}/foot/foot.ini
+neu=$(jq -r '.look.fontMono // empty' "$f")
+if [ -f "$fi" ] && [ -n "$neu" ]; then
+  ist=$(sed -n 's/^font=\([^:,]*\).*/\1/p' "$fi" | head -n1)
+  if [ -n "$ist" ] && [ "$ist" != "$neu" ] && jq -r '.look.fontMono // empty' "$dir"/*.json | grep -qxF "$ist"; then
+    sed -i "s/^font=$ist/font=$neu/" "$fi"
+  fi
+fi
+
+# niri: window frame of the theme, read after yami's files. An empty file = yami's own frame.
+frame=$(jq -r '.niri // ""' "$f")
+nk=${XDG_CONFIG_HOME:-$HOME/.config}/nomos/niri.kdl
+mkdir -p "$(dirname "$nk")"
+if [ -n "$frame" ] && [ -r "$frame" ]; then cp "$frame" "$nk.tmp"; else : > "$nk.tmp"; fi
+mv "$nk.tmp" "$nk"
+nc=${XDG_CONFIG_HOME:-$HOME/.config}/niri/config.kdl
+if [ -f "$nc" ] && ! grep -q 'nomos/niri\.kdl' "$nc"; then
+  line='include optional=true "~/.config/nomos/niri.kdl"   // NomOS: window frame of the theme'
+  if grep -q '^include.*yami\.kdl' "$nc"; then
+    L=$line awk '{print} /^include.*yami\.kdl/ && !d {print ENVIRON["L"]; d=1}' "$nc" > "$nc.tmp"
+  else
+    { cat "$nc"; printf '\n%s\n' "$line"; } > "$nc.tmp"
+  fi
+  # only take it when niri accepts the result
+  if niri validate -c "$nc.tmp" >/dev/null 2>&1; then cat "$nc.tmp" > "$nc"
+  else echo "niri nimmt die Rahmen-Einstellung nicht an, der Rahmen bleibt wie er war." >&2; fi
+  rm -f "$nc.tmp"
+fi
+
 # zellij: use the yami theme
 z=${XDG_CONFIG_HOME:-$HOME/.config}/zellij/config.kdl
 if [ -f "$z" ] && ! grep -q '^theme "yami"' "$z"; then printf '\n// NomOS: colours from yami\ntheme "yami"\n' >> "$z"; fi
@@ -80,6 +112,25 @@ if command -v chromium >/dev/null; then
       sudo install -d /etc/nomos-backup && sudo mv "$old" /etc/nomos-backup/chromium-color.json
     fi
   fi
+fi
+
+# Boot splash: rebuilds the boot image, so it only runs when it changes and after a yes
+ply=$(jq -r '.plymouth // "nomos"' "$f")
+if [ -d "/usr/share/plymouth/themes/$ply" ] && command -v plymouth-set-default-theme >/dev/null \
+   && [ "$(plymouth-set-default-theme 2>/dev/null)" != "$ply" ]; then
+  if [ -t 0 ]; then
+    read -rp "Auch den Startbildschirm umstellen? Das baut das Startabbild neu und braucht sudo. [j/N] " a || a=n
+  else a=n; fi
+  case $a in
+    j|J|ja|Ja)
+      alt=$(plymouth-set-default-theme)
+      sudo plymouth-set-default-theme "$ply"
+      if ! sudo limine-update; then
+        sudo plymouth-set-default-theme "$alt"
+        echo "Das Bauen hat nicht geklappt. Eingestellt ist wieder \"$alt\"." >&2
+      fi ;;
+    *) echo "Startbildschirm bleibt. Später umstellen: nomos-theme $1 noch einmal starten." ;;
+  esac
 fi
 
 echo "Thema $(jq -r .name "$f") aktiv. Zurück zum Stand davor: yami import $back --yes"

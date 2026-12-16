@@ -4,13 +4,14 @@
 # Desktop defaults for yami on niri (niri config, yami settings in /etc/skel).
 # Shell: bash with starship, fzf, zoxide and eza (/usr/share/nomos/bash/rc, loaded from ~/.bashrc).
 # Themes: nomos-theme NAME (/usr/share/nomos/themes) sets yami's look and colours; yami recolours
-# the apps, NomOS adds templates for Obsidian and zellij and Chromium's theme colour.
+# the apps, NomOS adds templates for Obsidian and zellij and Chromium's theme colour. A theme can
+# also bring a window frame for niri and a boot splash ("cyberpunk" does).
 pkgname=nomos-base
-pkgver=0.5.2
+pkgver=0.6.0
 pkgrel=1
 pkgdesc="NomOS system defaults: boot, tuning, privacy, agent tooling"
 arch=('any')
-license=('MIT')
+license=('MIT' 'OFL-1.1')  # OFL: the fonts in /usr/share/fonts/nomos
 depends=(
   'plymouth' 'snapper' 'limine' 'limine-mkinitcpio-hook' 'limine-snapper-sync'
   'zram-generator' 'networkmanager' 'pipewire' 'plocate' 'wl-clip-persist' 'inter-font'
