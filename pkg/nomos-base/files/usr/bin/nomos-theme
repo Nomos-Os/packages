@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# NomOS themes: look, colours and wallpaper for yami in one step. yami recolours the rest
+# (bar, GTK, Qt, terminals, btop, and every program with a yami template).
+#   nomos-theme            list the themes
+#   nomos-theme graphit    apply one (all yami settings before are kept, see the last line it prints)
+# Themes live in /usr/share/nomos/themes (NAME.json: look = yami settings, colors, wallpaper).
+# NomOS adds yami templates for Obsidian and zellij (/usr/share/nomos/yami-templates) and gives
+# Chromium the theme colour (a policy in /etc, so that step asks for sudo).
+set -euo pipefail
+dir=${NOMOS_THEME_DIR:-/usr/share/nomos/themes}
+
+if [ $# -eq 0 ]; then
+  for f in "$dir"/*.json; do
+    printf '%-10s %s\n' "$(basename "$f" .json)" "$(jq -r '.description // ""' "$f")"
+  done
+  exit 0
+fi
+f=$dir/$1.json
+[ -r "$f" ] || { echo "Kein Thema \"$1\". Vorhanden: $(cd "$dir" && ls ./*.json | sed 's|^\./||; s|\.json$||' | tr '\n' ' ')" >&2; exit 1; }
+
+back=${XDG_STATE_HOME:-$HOME/.local/state}/nomos/vor-thema.json
+mkdir -p "$(dirname "$back")"
+yami export "$back" >/dev/null
+tmp=$(mktemp --suffix=.json); trap 'rm -f "$tmp"' EXIT
+jq --arg n "$1" '{format: "yami-bundle", kind: "theme", name: $n, version: 1, settings: .look}' "$f" > "$tmp"
+yami theme import "$tmp" >/dev/null
+# The shell reloads itself after the import and writes its settings back; colours set before it
+# finished would be lost. So set them, and again until they stay.
+colors=$(jq -c '.colors // {}' "$f")
+for _ in 1 2 3 4 5; do
+  sleep 1
+  yami-shell config set colors "$colors" >/dev/null
+  sleep 1
+  [ "$(yami-shell config get colors | jq -c .)" = "$(jq -c . <<<"$colors")" ] && break
+done
+w=$(jq -r '.wallpaper // ""' "$f")
+if [ -n "$w" ]; then yami wallpaper "$w" >/dev/null; fi
+# NomOS templates next to yami's own; one changed by hand is kept
+tpl=${XDG_CONFIG_HOME:-$HOME/.config}/yami/templates
+mkdir -p "$tpl"
+for t in /usr/share/nomos/yami-templates/*; do
+  if [ -e "$t" ]; then cp -n "$t" "$tpl/"; fi
+done
+yami templates >/dev/null
+
+# Obsidian: the theme "NomOS" in every known vault, as a link to the file yami writes
+css=${XDG_DATA_HOME:-$HOME/.local/share}/nomos/obsidian/theme.css
+obs=${XDG_CONFIG_HOME:-$HOME/.config}/obsidian/obsidian.json
+mode=$(jq -r 'if .look.light then "moonstone" else "obsidian" end' "$f")
+if [ -r "$obs" ] && [ -r "$css" ]; then
+  jq -r '.vaults[].path' "$obs" | while read -r v; do
+    [ -d "$v/.obsidian" ] || continue
+    mkdir -p "$v/.obsidian/themes/NomOS"
+    ln -sfn "$css" "$v/.obsidian/themes/NomOS/theme.css"
+    printf '{"name": "NomOS", "version": "1.0.0", "minAppVersion": "1.0.0", "author": "NomOS"}\n' \
+      > "$v/.obsidian/themes/NomOS/manifest.json"
+    a=$v/.obsidian/appearance.json   # "obsidian" = dark base, "moonstone" = light
+    [ -f "$a" ] || echo '{}' > "$a"
+    jq --arg m "$mode" '.cssTheme = "NomOS" | .theme = $m' "$a" > "$a.tmp" && mv "$a.tmp" "$a"
+  done
+fi
+
+# zellij: use the yami theme
+z=${XDG_CONFIG_HOME:-$HOME/.config}/zellij/config.kdl
+if [ -f "$z" ] && ! grep -q '^theme "yami"' "$z"; then printf '\n// NomOS: colours from yami\ntheme "yami"\n' >> "$z"; fi
+
+# Chromium: frame colour as a policy (root); only when it changes
+if command -v chromium >/dev/null; then
+  pol=/etc/chromium/policies/managed/nomos-theme.json
+  want=$(jq -c '{BrowserThemeColor: .colors.panel, BrowserColorScheme: (if .look.light then "light" else "dark" end)}' "$f")
+  if [ "$(jq -c . "$pol" 2>/dev/null)" != "$want" ]; then
+    echo "Chromium bekommt die Themenfarbe (sudo):"
+    printf '%s\n' "$want" | sudo install -Dm644 /dev/stdin "$pol"
+    # Omarchy set the same policy in color.json, which would compete with ours
+    old=/etc/chromium/policies/managed/color.json
+    if [ -f "$old" ] && ! pacman -Qo "$old" >/dev/null 2>&1; then
+      sudo install -d /etc/nomos-backup && sudo mv "$old" /etc/nomos-backup/chromium-color.json
+    fi
+  fi
+fi
+
+echo "Thema $(jq -r .name "$f") aktiv. Zurück zum Stand davor: yami import $back --yes"

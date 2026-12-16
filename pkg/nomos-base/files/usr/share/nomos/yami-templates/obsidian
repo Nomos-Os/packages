@@ -1,0 +1,41 @@
+# yami-output: ~/.local/share/nomos/obsidian/theme.css
+/* NomOS: the palette as an Obsidian theme. nomos-theme links it into every vault as the theme "NomOS". */
+.theme-dark, .theme-light {
+  --background-primary: {{bg}};
+  --background-primary-alt: {{panel}};
+  --background-secondary: {{panel}};
+  --background-secondary-alt: {{surface}};
+  --background-modifier-border: {{border}};
+  --background-modifier-hover: {{surface}};
+  --background-modifier-active-hover: {{surfaceHi}};
+  --text-normal: {{text}};
+  --text-muted: {{textDim}};
+  --text-faint: {{textFaint}};
+  --text-selection: {{selection}};
+  --text-title-h1: {{textHi}};
+  --text-title-h2: {{textHi}};
+  --text-title-h3: {{text}};
+  --text-title-h4: {{text}};
+  --text-title-h5: {{textDim}};
+  --text-title-h6: {{textDim}};
+  --text-link: {{accent}};
+  --text-accent: {{accent}};
+  --text-accent-hover: {{textHi}};
+  --interactive-accent: {{accent}};
+  --interactive-accent-hover: {{textHi}};
+  --text-on-accent: {{onAccent}};
+  --code-normal: {{text}};
+  --code-background: {{surface}};
+  --text-error: {{warn}};
+  --text-success: {{ok}};
+  --tag-color: {{text}};
+  --tag-background: {{surface}};
+  --graph-line: {{border}};
+  --graph-node: {{accent}};
+  --graph-node-focused: {{textHi}};
+}
+.cm-header-1, .markdown-rendered h1 { color: var(--text-title-h1); }
+.cm-header-2, .markdown-rendered h2 { color: var(--text-title-h2); }
+.cm-header-3, .markdown-rendered h3 { color: var(--text-title-h3); }
+.markdown-rendered blockquote { border-left-color: {{accent}}; }
+.nav-file-title.is-active, .workspace-leaf.mod-active .workspace-leaf-header-title { color: var(--interactive-accent); }

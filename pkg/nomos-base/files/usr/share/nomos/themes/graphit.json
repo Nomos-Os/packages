@@ -1,0 +1,38 @@
+{
+  "name": "Graphit",
+  "description": "Ruhig und schlicht: weiches Dunkelgrau, gebrochenes Weiß, IBM Plex",
+  "look": {
+    "palette": "ash",
+    "accent": "#a3a3a3",
+    "tint": 0.0,
+    "light": false,
+    "glass": 1.0,
+    "blurShell": true,
+    "blurTerm": false,
+    "animations": true,
+    "animSpeed": 0.8,
+    "scanlines": false,
+    "iconPixel": false,
+    "wallKanji": false,
+    "wallAccent": false,
+    "fontShell": "IBM Plex Sans",
+    "fontUi": "sans",
+    "fontMono": "IBM Plex Mono"
+  },
+  "colors": {
+    "bg": "#161616",
+    "panel": "#161616",
+    "surface": "#1f1f1f",
+    "surfaceHi": "#292929",
+    "border": "#303030",
+    "dim": "#7a7a7a",
+    "accent": "#a3a3a3",
+    "onAccent": "#161616",
+    "text": "#d4d4d4",
+    "textDim": "#7a7a7a",
+    "textFaint": "#555555",
+    "textHi": "#ececec",
+    "warn": "#c9605a"
+  },
+  "wallpaper": "/usr/share/nomos/wallpapers/graphit.png"
+}
