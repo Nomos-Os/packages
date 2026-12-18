@@ -18,9 +18,9 @@ if [ $# -eq 0 ]; then
   exit 0
 fi
 f=$dir/$1.json
-[ -r "$f" ] || { echo "Kein Thema \"$1\". Vorhanden: $(cd "$dir" && ls ./*.json | sed 's|^\./||; s|\.json$||' | tr '\n' ' ')" >&2; exit 1; }
+[ -r "$f" ] || { echo "No theme \"$1\". Available: $(cd "$dir" && ls ./*.json | sed 's|^\./||; s|\.json$||' | tr '\n' ' ')" >&2; exit 1; }
 
-back=${XDG_STATE_HOME:-$HOME/.local/state}/nomos/vor-thema.json
+back=${XDG_STATE_HOME:-$HOME/.local/state}/nomos/before-theme.json
 mkdir -p "$(dirname "$back")"
 yami export "$back" >/dev/null
 tmp=$(mktemp --suffix=.json); trap 'rm -f "$tmp"' EXIT
@@ -93,7 +93,7 @@ if [ -f "$nc" ] && ! grep -q 'nomos/niri\.kdl' "$nc"; then
   fi
   # only take it when niri accepts the result
   if niri validate -c "$nc.tmp" >/dev/null 2>&1; then cat "$nc.tmp" > "$nc"
-  else echo "niri nimmt die Rahmen-Einstellung nicht an, der Rahmen bleibt wie er war." >&2; fi
+  else echo "niri does not accept the frame setting, the window frame stays as it was." >&2; fi
   rm -f "$nc.tmp"
 fi
 
@@ -106,7 +106,7 @@ if command -v chromium >/dev/null; then
   pol=/etc/chromium/policies/managed/nomos-theme.json
   want=$(jq -c '{BrowserThemeColor: .colors.panel, BrowserColorScheme: (if .look.light then "light" else "dark" end)}' "$f")
   if [ "$(jq -c . "$pol" 2>/dev/null)" != "$want" ]; then
-    echo "Chromium bekommt die Themenfarbe (sudo):"
+    echo "Giving Chromium the theme colour (sudo):"
     printf '%s\n' "$want" | sudo install -Dm644 /dev/stdin "$pol"
     # Omarchy set the same policy in color.json, which would compete with ours
     old=/etc/chromium/policies/managed/color.json
@@ -126,11 +126,11 @@ if [ -d "$look" ] && [ -w "$look" ]; then
     printf '%s\n' "$1" > "$look/nomos-login"
     if [ -x /usr/lib/nomos/greet-session ] && grep -qxF "$alt" "$gc" 2>/dev/null; then
       if [ -t 0 ]; then
-        read -rp "Auch den Anmeldebildschirm umstellen? Das braucht sudo. [j/N] " a || a=n
+        read -rp "Switch the login screen too? This needs sudo. [y/N] " a || a=n
       else a=n; fi
       case $a in
-        j|J|ja|Ja) sudo sed -i "s|^$alt\$|command = \"/usr/lib/nomos/greet-session\"|" "$gc" ;;
-        *) echo "Anmeldebildschirm bleibt. Später umstellen: nomos-theme $1 noch einmal starten." ;;
+        y|Y|yes|Yes) sudo sed -i "s|^$alt\$|command = \"/usr/lib/nomos/greet-session\"|" "$gc" ;;
+        *) echo "Login screen unchanged. To switch it later, run nomos-theme $1 again." ;;
       esac
     fi
   else rm -f "$look/nomos-login"; fi
@@ -141,18 +141,18 @@ ply=$(jq -r '.plymouth // "nomos"' "$f")
 if [ -d "/usr/share/plymouth/themes/$ply" ] && command -v plymouth-set-default-theme >/dev/null \
    && [ "$(plymouth-set-default-theme 2>/dev/null)" != "$ply" ]; then
   if [ -t 0 ]; then
-    read -rp "Auch den Startbildschirm umstellen? Das baut das Startabbild neu und braucht sudo. [j/N] " a || a=n
+    read -rp "Switch the boot splash too? This rebuilds the boot image and needs sudo. [y/N] " a || a=n
   else a=n; fi
   case $a in
-    j|J|ja|Ja)
+    y|Y|yes|Yes)
       alt=$(plymouth-set-default-theme)
       sudo plymouth-set-default-theme "$ply"
       if ! sudo limine-update; then
         sudo plymouth-set-default-theme "$alt"
-        echo "Das Bauen hat nicht geklappt. Eingestellt ist wieder \"$alt\"." >&2
+        echo "Rebuilding failed. \"$alt\" is set again." >&2
       fi ;;
-    *) echo "Startbildschirm bleibt. Später umstellen: nomos-theme $1 noch einmal starten." ;;
+    *) echo "Boot splash unchanged. To switch it later, run nomos-theme $1 again." ;;
   esac
 fi
 
-echo "Thema $(jq -r .name "$f") aktiv. Zurück zum Stand davor: yami import $back --yes"
+echo "Theme $(jq -r .name "$f") is active. To go back: yami import $back --yes"

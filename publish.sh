@@ -19,12 +19,12 @@ is_published() { [ "${digest[$1]:-}" = "sha256:$(sha256sum < "$1" | cut -d' ' -f
 
 while read -r f; do
   case $f in nomos.db*|nomos.files*) continue ;; esac
-  if [ -f "$f" ] && ! is_published "$f"; then echo "hoch: $f"; gh release upload "$tag" -R "$repo" --clobber "$f"; fi
+  if [ -f "$f" ] && ! is_published "$f"; then echo "upload: $f"; gh release upload "$tag" -R "$repo" --clobber "$f"; fi
 done < assets.txt
 db=(); for f in nomos.db nomos.db.sig nomos.files nomos.files.sig; do [ -f "$f" ] && db+=("$f"); done
 gh release upload "$tag" -R "$repo" --clobber "${db[@]}"
 for a in "${have[@]}"; do
-  grep -qxF "$a" assets.txt || { echo "weg: $a"; gh release delete-asset "$tag" "$a" -R "$repo" -y; }
+  grep -qxF "$a" assets.txt || { echo "remove: $a"; gh release delete-asset "$tag" "$a" -R "$repo" -y; }
 done
 gh release edit "$tag" -R "$repo" --notes-file release.md >/dev/null   # licences and source links
-echo "veröffentlicht: $url"
+echo "published: $url"

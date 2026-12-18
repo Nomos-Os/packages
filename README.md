@@ -1,10 +1,9 @@
-# NomOS-Pakete
+# NomOS packages
 
-Paketquelle (pacman-Repo) für NomOS, eine Arch-basierte Distro mit niri und yami.
-Enthält das Systempaket `nomos-base` sowie die Apps aus dem AUR, die NomOS mitbringt,
-fertig gebaut und signiert.
+pacman repository for NomOS, an Arch-based distribution with niri and yami.
+It holds the system package `nomos-base` and the AUR apps that NomOS ships, built and signed.
 
-## Einbinden
+## Setup
 
 ```bash
 curl -fsSLO https://github.com/nomos-os/packages/raw/main/nomos.asc
@@ -12,7 +11,7 @@ sudo pacman-key --add nomos.asc
 sudo pacman-key --lsign-key BA2989BBD75F91AC0B849464DAA3768F05B61E7B
 ```
 
-Dann in `/etc/pacman.conf`:
+Then add to `/etc/pacman.conf`:
 
 ```ini
 [nomos]
@@ -20,36 +19,36 @@ SigLevel = Required
 Server = https://github.com/nomos-os/packages/releases/download/$arch
 ```
 
-Danach `sudo pacman -S nomos-keyring` installieren. Ein Schlüsselwechsel kommt dann mit einem
-normalen Update.
+Then install `sudo pacman -S nomos-keyring`. A future key change then arrives with a normal update.
 
-Der Fingerabdruck des Schlüssels „NomOS Packages“:
+Fingerprint of the key "NomOS Packages":
 
 `BA29 89BB D75F 91AC 0B84  9464 DAA3 768F 05B6 1E7B`
 
-Beim Bauen liegt nur ein Unterschlüssel zum Signieren, der Hauptschlüssel liegt nicht auf GitHub.
+The build machines only hold a signing subkey; the primary key is not on GitHub.
 
-Bis Dezember 2026 galt ein anderer Schlüssel: `725F 2CC0 8F75 1AB9 3ADA  2830 B763 9460 FD21 6745`.
-`nomos-keyring` sperrt ihn ab Version 20261217. Wer ein System von davor hat, das unser Repo jetzt
-ablehnt, liest den neuen Schlüssel mit den Befehlen oben ein.
+Until December 2026 a different key was used: `725F 2CC0 8F75 1AB9 3ADA  2830 B763 9460 FD21 6745`.
+`nomos-keyring` revokes it from version 20261217 on. If an older system now rejects this repository,
+import the new key with the commands above.
 
-## Wie gebaut wird
+## How packages are built
 
-Bauanleitungen aus dem AUR sind fremder Code. Deshalb laufen drei Schritte auf drei getrennten
-Maschinen (`.github/workflows/build.yml`), täglich und bei jeder Änderung:
+Build recipes from the AUR are third-party code. That is why three steps run on three separate
+machines (`.github/workflows/build.yml`), daily and on every change:
 
-1. **Bauen** (`build.sh`), ohne Schlüssel und ohne Schreibrechte. Es baut jede App aus `lists/` mit der
-   Quelle `aur`, samt der AUR-Pakete, von denen sie abhängt. Gebaut wird nur, was im Repo noch nicht in
-   dieser Version liegt. Gibt es eine App der Listen nicht mehr, scheitert der Bau sofort mit einer Meldung.
-2. **Signieren** (`sign.sh`), nur hier liegt der Schlüssel. Die Pakete aus Schritt 1 werden geprüft und
-   signiert, aber nicht ausgeführt. Abgelehnt wird, was sich als NomOS- oder Arch-Paket ausgibt. Die eigenen
-   Pakete aus `pkg/` entstehen ebenfalls hier, bevor der Schlüssel geladen wird.
-3. **Veröffentlichen** (`publish.sh`), mit Schreibrechten, aber ohne Schlüssel. Es lädt das Ergebnis als
-   Release `x86_64` hoch und entfernt veraltete Dateien.
+1. **Build** (`build.sh`), without a key and without write access. It builds every app from `lists/`
+   whose source is `aur`, including the AUR packages it depends on. Only what is not yet in the
+   repository in this version gets built. If an app from the lists no longer exists, the build stops
+   right away with a message.
+2. **Sign** (`sign.sh`), the only place that holds the key. The packages from step 1 are checked and
+   signed, but never run. Anything posing as a NomOS or Arch package is rejected. The own packages from
+   `pkg/` are built here too, before the key is loaded.
+3. **Publish** (`publish.sh`), with write access but without the key. It uploads the result as the
+   release `x86_64` and removes outdated files.
 
-Das schützt den Schlüssel. Es prüft nicht, ob ein Programm aus dem AUR selbst gutartig ist.
+This protects the key. It does not check whether an AUR program itself is benign.
 
-Lokal testen geht ohne root mit Podman, das Ergebnis ist dann unsigniert:
+Testing locally works without root using Podman; the result is unsigned then:
 
 ```bash
 run() { podman run --rm -v "$PWD":/src:ro -v "$PWD/out":/out "$@"; }
@@ -58,14 +57,14 @@ run -e OUT=/out/aur -e ONLY="waterfox-bin" $img /src/build.sh
 run -e IN=/out/aur -e OUT=/out/repo $img /src/sign.sh
 ```
 
-## Lizenzen und Quellcode
+## Licences and source code
 
-Die eigenen Dateien stehen unter der MIT-Lizenz. Ausnahme ist die angepasste Schrift NomOS Kontor in
-`nomos-base`, gebaut aus TeX Gyre Heros: Sie steht wie ihr Original unter der GUST Font License. Die Programme behalten ihre eigenen Lizenzen. Welche das
-sind und wo der Quellcode liegt, steht für jedes Paket auf der
-[Release-Seite](https://github.com/Nomos-Os/packages/releases/tag/x86_64). Die Liste entsteht bei jedem Bau
-neu aus der Paketdatenbank und `lists/quellen.txt`.
+The files of this repository are under the MIT licence. The exception is the adapted font NomOS Kontor
+in `nomos-base`, built from TeX Gyre Heros: like the original it is under the GUST Font License. The
+packaged programs keep their own licences. Which ones, and where their source code lives, is listed per
+package on the [release page](https://github.com/Nomos-Os/packages/releases/tag/x86_64). The list is
+regenerated on every build from the package database and `lists/quellen.txt`.
 
-## Sicherheitslücken
+## Security issues
 
-Bitte vertraulich melden, siehe [SECURITY.md](SECURITY.md).
+Please report them privately, see [SECURITY.md](SECURITY.md).

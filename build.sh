@@ -65,7 +65,7 @@ cut -d: -f1 "$here/pkg/nomos-keyring/files/usr/share/pacman/keyrings/nomos-trust
   while read -r k; do pacman-key --lsign-key "$k"; done
 for d in db files; do   # the published database is a plain file, repo-add wants .tar.gz
   if [ -n "${DB:-}" ] && [ -f "$DB/nomos.$d" ]; then
-    pacman-key --verify "$DB/nomos.$d.sig" "$DB/nomos.$d" || die "Signatur von nomos.$d ist ungültig"
+    pacman-key --verify "$DB/nomos.$d.sig" "$DB/nomos.$d" || die "signature of nomos.$d is invalid"
     cp "$DB/nomos.$d" "$repo/nomos.$d.tar.gz"
   else
     tar -czf "$repo/nomos.$d.tar.gz" -T /dev/null   # first run: empty database
@@ -105,7 +105,7 @@ aur_deps() {  # build the AUR packages a PKGBUILD directory depends on
   while read -r d; do
     official "$d" && continue
     [ -z "${own[$d]:-}" ] || continue   # our own packages are built separately
-    b=$(aur_base "$d"); [ -n "$b" ] || die "$1 braucht $d: weder in Arch noch im AUR"
+    b=$(aur_base "$d"); [ -n "$b" ] || die "$1 needs $d: neither in Arch nor in the AUR"
     build_aur "$b"
   done < <(deps "$1/.SRCINFO")
 }
@@ -146,13 +146,13 @@ build_aur() {  # AUR package base, its AUR dependencies first
   ! grep -qxF "$base" "$seen" || return 0
   echo "$base" >> "$seen"
   [ -d "$dir" ] || sudo -u builder git clone -q --depth 1 "https://aur.archlinux.org/$base.git" "$dir"
-  [ -f "$dir/PKGBUILD" ] || die "AUR-Paket $base gibt es nicht"
+  [ -f "$dir/PKGBUILD" ] || die "AUR package $base does not exist"
   build_dir "$dir"
 }
 
-log "app-listen und schlüssel prüfen"
+log "checking app lists and key"
 cmp -s "$here/nomos.asc" "$here/pkg/nomos-keyring/files/usr/share/pacman/keyrings/nomos.gpg" ||
-  die "nomos.asc und der Schlüssel in nomos-keyring sind verschieden"
+  die "nomos.asc and the key in nomos-keyring differ"
 bad=()
 while read -r p src; do
   case $src in
@@ -165,7 +165,7 @@ done < <(awk '!/^#/ && NF {print $1, $2}' "$here"/lists/apps-*.txt)
 while read -r p; do
   grep -q "^$p " "$here/lists/quellen.txt" || bad+=("$p (fehlt in lists/quellen.txt)")
 done < <(awk '!/^#/ && $2 == "aur" {print $1}' "$here"/lists/apps-*.txt)
-[ ${#bad[@]} -eq 0 ] || die "App-Listen kaputt: ${bad[*]}"
+[ ${#bad[@]} -eq 0 ] || die "app lists broken: ${bad[*]}"
 log "app-listen ok: $(awk '!/^#/ && NF' "$here"/lists/apps-*.txt | wc -l) Apps"
 
 mapfile -t list < <(awk '!/^#/ && $2 == "aur" {print $1}' "$here"/lists/apps-*.txt)
@@ -175,14 +175,14 @@ mapfile -t list < <(awk '!/^#/ && $2 == "aur" {print $1}' "$here"/lists/apps-*.t
 # set -e only works inside the subshell when the subshell is not itself a condition.
 failed=()
 for a in "${list[@]}"; do
-  b=$(aur_base "$a"); [ -n "$b" ] || die "$a nicht im AUR"
+  b=$(aur_base "$a"); [ -n "$b" ] || die "$a is not in the AUR"
   set +e; (set -e; build_aur "$b"); rc=$?; set -e
   if [ $rc -ne 0 ]; then
     log "$a: Bau fehlgeschlagen, alte Version bleibt"; failed+=("$a")
     rm -f "$work"/built/*; pacman -Sy
   fi
 done
-log "AUR-Abhängigkeiten der eigenen Pakete"   # nomos-base: limine hooks
+log "AUR dependencies of our own packages"   # nomos-base: limine hooks
 for p in "$here"/pkg/*/; do
   name=$(basename "$p")
   rm -rf "${work:?}/$name"; cp -r "$p" "$work/$name"; chown -R builder:builder "$work/$name"

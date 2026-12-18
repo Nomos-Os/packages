@@ -1,10 +1,51 @@
 #!/usr/bin/env bash
 # System update for NomOS, outside the Mullvad tunnel: repos, AUR, Flatpaks, locally built apps, agent CLIs.
 # Makes a snapshot first so a bad update can be rolled back at boot.
+# Asks for sudo once (password or security key) and keeps that alive in the background until the update
+# is done, then forgets it. Off with SUDO_ONCE=no in ~/.config/nomos/update.conf (or NOMOS_UPDATE_SUDO_ONCE=no):
+# then every step asks on its own.
 set -euo pipefail
 run() { if command -v mullvad-exclude >/dev/null; then mullvad-exclude "$@"; else "$@"; fi; }
+note() { if command -v notify-send >/dev/null; then notify-send -a "NomOS Update" "$@" 2>/dev/null || true; fi; }
 
-sudo snapper -c root create -t single -c number -d "vor update $(date +%F)"
+conf=${XDG_CONFIG_HOME:-$HOME/.config}/nomos/update.conf
+once=${NOMOS_UPDATE_SUDO_ONCE:-}
+if [ -z "$once" ] && [ -r "$conf" ]; then
+  once=$(sed -n 's/^[[:space:]]*SUDO_ONCE[[:space:]]*=[[:space:]]*//p' "$conf" | tail -n 1 | tr -d "\"' ")
+fi
+case ${once,,} in no|0|false|off) once=0 ;; *) once=1 ;; esac
+
+keepalive=
+stop_keepalive() {
+  if [ -n "$keepalive" ]; then kill "$keepalive" 2>/dev/null || true; fi
+  sudo -k 2>/dev/null || true  # close the door right away instead of leaving it open for minutes
+}
+if [ "$once" = 1 ]; then
+  echo "Sign in once (password or security key), then the update runs through."
+  # On the desktop with antipp, the password goes into its window (sudo -A)
+  ask=()
+  if [ -n "${SUDO_ASKPASS:-}" ] && [ -n "${WAYLAND_DISPLAY:-}" ]; then ask=(-A); fi
+  sudo "${ask[@]}" true
+  if sudo -n true 2>/dev/null; then
+    # Refresh sudo's timestamp every minute so long downloads and AUR builds never outlast it.
+    # Ends with the update; if the refresh fails (e.g. clock jump), the next step simply asks again.
+    parent=$$
+    ( while sleep "${NOMOS_UPDATE_KEEPALIVE_S:-60}"; do
+        kill -0 "$parent" 2>/dev/null || exit 0
+        sudo -n true 2>/dev/null || {
+          echo "!! Sign-in expired, the next step will ask again." >&2
+          note -u critical "Update needs you" "The sign-in expired. Please sign in again in the terminal."
+          exit 1
+        }
+      done ) &
+    keepalive=$!
+    trap stop_keepalive EXIT
+  else
+    echo "Note: sudo does not remember sign-ins here (timestamp_timeout=0), every step asks on its own." >&2
+  fi
+fi
+
+sudo snapper -c root create -t single -c number -d "before update $(date +%F)"
 run sudo pacman -Syu
 # --sudoloop: long AUR builds would otherwise outlast sudo's timeout and fail at the install step
 if command -v yay >/dev/null; then run yay -Sua --sudoloop; fi
@@ -15,4 +56,5 @@ if command -v flatpak >/dev/null; then
 fi
 nomos-local-pkgs
 if command -v mise >/dev/null; then run mise upgrade --yes || true; fi
-echo "Update fertig."
+echo "Update done."
+note "Update done" "Everything is up to date."

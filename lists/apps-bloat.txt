@@ -1,4 +1,4 @@
-# NomOS app list: Bloat it to the limit (zusätzlich zu schlank)
+# NomOS app list: Bloat it to the limit (on top of lean)
 # Format: <package> <source: repo|aur>  # <app> (<category>)
 # Installed as normal explicit packages, so every app can be removed on its own.
 # Picked 2026-11-22 from the NomOS research on European and community apps.

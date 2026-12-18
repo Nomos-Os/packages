@@ -6,9 +6,10 @@
 # Themes: nomos-theme NAME (/usr/share/nomos/themes) sets yami's look and colours; yami recolours
 # the apps, NomOS adds templates for Obsidian and zellij and Chromium's theme colour. A theme can
 # also bring a window frame for niri, a login picture and a boot splash ("cyberpunk" does).
+# Updates: nomos-update asks for sudo once and keeps it alive until done (off via ~/.config/nomos/update.conf).
 # Icons: NomOS-Graphit and NomOS-Cyberpunk draw folders, documents and terminals, the rest is inherited.
 pkgname=nomos-base
-pkgver=0.7.0
+pkgver=0.7.3
 pkgrel=1
 pkgdesc="NomOS system defaults: boot, tuning, privacy, agent tooling"
 arch=('any')
@@ -19,6 +20,9 @@ depends=(
   'greetd-agreety' 'nomos-keyring'
   'bash-completion' 'starship' 'fzf' 'zoxide' 'eza' 'bat'
   'jq' 'ttf-ibm-plex' 'adwaita-icon-theme'
+)
+optdepends=(
+  'libnotify: desktop notices from nomos-update'
 )
 backup=(
   'etc/mkinitcpio.conf.d/00-nomos-hooks.conf'

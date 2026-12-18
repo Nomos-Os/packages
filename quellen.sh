@@ -5,17 +5,17 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 url=https://github.com/Nomos-Os/packages
 cat <<EOF
-pacman-Paketquelle für NomOS. Einbinden: siehe [README]($url#einbinden).
+pacman repository for NomOS. Setup: see the [README]($url#setup).
 
-## Lizenzen und Quellcode
+## Licences and source code
 
-Die Programme stammen von den genannten Projekten und behalten deren Lizenz. NomOS verändert sie nicht.
-Die Spalte „Quellcode“ führt zum Quellcode, „Bauanleitung“ zu dem Skript, mit dem das Paket entstanden ist
-(bei Paketen aus dem AUR samt aller früheren Fassungen). Die Lizenztexte liegen auf dem installierten System
-meist unter \`/usr/share/licenses\`. Ist ein Link tot oder fehlt eine Quelle, bitte [melden]($url/issues). Wir
-besorgen dann den passenden Quellcode.
+The programs come from the projects named below and keep their licences. NomOS does not modify them.
+"Source" links to the source code, "Recipe" to the script the package was built with (for AUR packages
+including all earlier versions). On an installed system the licence texts are usually in
+\`/usr/share/licenses\`. If a link is dead or a source is missing, please [tell us]($url/issues) and we
+will provide the matching source code.
 
-| Paket | Version | Lizenz | Quellcode | Bauanleitung |
+| Package | Version | Licence | Source | Recipe |
 | --- | --- | --- | --- | --- |
 EOF
 tar -xOzf "$1" --wildcards '*/desc' | awk -v own="$(cd "$here/pkg" && echo *)" -v url="$url" -v list="$here/lists/quellen.txt" '
@@ -28,7 +28,7 @@ tar -xOzf "$1" --wildcards '*/desc' | awk -v own="$(cd "$here/pkg" && echo *)" -
     if (src == "") src = how
     rem = (base in remark) ? " (" remark[base] ")" : ""
     gsub(/LicenseRef-|LICENSE-|\.txt/, "", lic)
-    printf "| %s | %s | %s | [Quellcode](%s)%s | [%s](%s) |\n", cell(name), cell(ver), cell(lic), cell(src), rem, (base in mine) ? "NomOS" : "AUR", how
+    printf "| %s | %s | %s | [Source](%s)%s | [%s](%s) |\n", cell(name), cell(ver), cell(lic), cell(src), rem, (base in mine) ? "NomOS" : "AUR", how
   }
   BEGIN {
     n = split(own, o, " "); for (i = 1; i <= n; i++) mine[o[i]]

@@ -46,3 +46,11 @@ if command -v starship >/dev/null; then
   [ -e "${XDG_CONFIG_HOME:-$HOME/.config}/starship.toml" ] || export STARSHIP_CONFIG=/usr/share/nomos/starship.toml
   eval "$(starship init bash)"
 fi
+
+# sudo on the desktop: the password goes into antipp's window instead of the terminal.
+# Over SSH (no WAYLAND_DISPLAY) or without antipp everything stays as it was.
+if [ -n "${WAYLAND_DISPLAY:-}" ] && command -v antipp-askpass >/dev/null; then
+  SUDO_ASKPASS=$(command -v antipp-askpass)
+  export SUDO_ASKPASS
+  alias sudo='sudo -A'
+fi

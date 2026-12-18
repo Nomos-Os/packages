@@ -12,7 +12,7 @@ cache=${XDG_CACHE_HOME:-$HOME/.cache}/nomos/omarchy-pkgs
 run() { if command -v mullvad-exclude >/dev/null; then mullvad-exclude "$@"; else "$@"; fi; }
 
 for p in "$@"; do
-  [[ " ${pkgs[*]} " == *" $p "* ]] || { echo "Kein lokales Rezept für $p (bekannt: ${pkgs[*]})" >&2; exit 1; }
+  [[ " ${pkgs[*]} " == *" $p "* ]] || { echo "No local recipe for $p (known: ${pkgs[*]})" >&2; exit 1; }
 done
 todo=()
 for p in "${pkgs[@]}"; do
@@ -33,9 +33,9 @@ for p in "${todo[@]}"; do
   dir=$cache/pkgbuilds/$p
   new=$(cd "$dir" && set +u && source ./PKGBUILD && echo "${epoch:+$epoch:}$pkgver-$pkgrel")
   have=$(pacman -Q "$p" 2>/dev/null | awk '{print $2}' || true)
-  if [ -n "$have" ] && [ "$(vercmp "$new" "$have")" -le 0 ]; then echo "$p $have ist aktuell"; continue; fi
-  echo "== $p ${have:-neu} -> $new"
+  if [ -n "$have" ] && [ "$(vercmp "$new" "$have")" -le 0 ]; then echo "$p $have is up to date"; continue; fi
+  echo "== $p ${have:-new} -> $new"
   # Uncompressed: the package is installed right here, so compressing it only costs time
-  (cd "$dir" && export PKGEXT=.pkg.tar && run makepkg -si --noconfirm --needed --syncdeps) || { echo "!! $p: Bau fehlgeschlagen" >&2; continue; }
+  (cd "$dir" && export PKGEXT=.pkg.tar && run makepkg -si --noconfirm --needed --syncdeps) || { echo "!! $p: build failed" >&2; continue; }
   git -C "$cache" clean -fdxq "pkgbuilds/$p"
 done
