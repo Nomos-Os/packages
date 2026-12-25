@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# nomos-ocr: mark an area of the screen, its text lands in the clipboard.
+# Fully offline (tesseract); the picture of the area only passes through memory, it is never saved.
+# Uses every installed tesseract language (e.g. tesseract-data-eng, tesseract-data-deu).
+set -euo pipefail
+note() { notify-send -a "Text from screen" "$@" 2>/dev/null || true; }
+
+for t in grim slurp tesseract wl-copy; do
+  if ! command -v "$t" >/dev/null; then
+    note "Text from screen" "$t is missing (sudo pacman -S grim slurp tesseract tesseract-data-eng wl-clipboard)"
+    echo "nomos-ocr: $t is missing" >&2
+    exit 1
+  fi
+done
+
+area=$(slurp) || exit 0 # Esc: nothing to do
+langs=$(tesseract --list-langs 2>/dev/null | tail -n +2 | grep -vx osd | paste -sd+ || true)
+text=$(grim -g "$area" - | tesseract stdin stdout -l "${langs:-eng}" 2>/dev/null | sed -e 's/[[:space:]]*$//' | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}')
+
+if [ -z "${text//[[:space:]]/}" ]; then
+  note "No text found" "Try a larger area or one with more contrast."
+  exit 1
+fi
+printf '%s' "$text" | wl-copy
+note "Text copied" "$(printf '%s' "$text" | head -c 160)"

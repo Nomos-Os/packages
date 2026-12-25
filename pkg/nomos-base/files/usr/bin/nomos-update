@@ -56,5 +56,7 @@ if command -v flatpak >/dev/null; then
 fi
 nomos-local-pkgs
 if command -v mise >/dev/null; then run mise upgrade --yes || true; fi
+# the bar's update hint (x:updates) can go away now
+if [ -x /usr/lib/nomos/update-check ]; then /usr/lib/nomos/update-check --reset || true; fi
 echo "Update done."
 note "Update done" "Everything is up to date."

@@ -1,0 +1,286 @@
+#!/usr/bin/env bash
+# nomos-securitykey: use a security key (YubiKey, Nitrokey, SoloKey …) for sudo and admin prompts.
+#
+#   nomos-securitykey           show the state (same as: status)
+#   nomos-securitykey add       register a key for you (run it again for a spare key); the first one
+#                               also switches the key on
+#   nomos-securitykey on        use your registered keys for sudo and admin prompts (polkit)
+#   nomos-securitykey off       back to password only; registered keys stay registered
+#   nomos-securitykey forget    off, and forget the keys registered for you
+#
+# The password always keeps working: the key is "sufficient", not "required", so a lost key never
+# locks you out. Keys are kept in /etc/fido2/fido2, which only root can change. Every change to
+# /etc/pam.d leaves a .nomos-bak copy and is tested right away; if the test fails, it is undone.
+set -euo pipefail
+
+root=${NOMOS_SECURITYKEY_ROOT:-}   # tests only: a stand-in for /
+authdir=$root/etc/fido2
+authfile=$authdir/fido2
+pamdir=$root/etc/pam.d
+module=$root/usr/lib/security/pam_u2f.so
+marker="# nomos-securitykey: sign in with a security key (undo: nomos-securitykey off)"
+pamline="auth      sufficient pam_u2f.so cue [cue_prompt=Touch your security key] authfile=/etc/fido2/fido2"
+user=$(id -un)
+
+say() { printf '%s\n' "$*"; }
+ok() { printf '\033[32m%s\033[0m\n' "$*"; }
+err() { printf '\033[31m%s\033[0m\n' "$*" >&2; }
+ask() {
+  local reply
+  read -r -p "$1 [y/N] " reply || return 1
+  [[ ${reply,,} == y || ${reply,,} == yes ]]
+}
+
+has_u2f() { [[ -f $1 ]] && grep -q 'pam_u2f\.so' "$1"; }
+ours() { [[ -f $1 ]] && grep -qxF "$marker" "$1"; }
+
+# How many keys are registered for $user (fields after the name; each is one key)
+key_count() {
+  [[ -f $authfile && ! -L $authfile ]] || { echo 0; return; }
+  awk -F: -v u="$user" '$1 == u { print NF - 1; found = 1 } END { if (!found) print 0 }' "$authfile"
+}
+
+# Replace a root-owned file atomically with $2 (content). Never follows a symlink at the target.
+put_root_file() {
+  local target=$1 content=$2 stage
+  if [[ -L $target ]]; then
+    err "$target is a symlink, not touching it."
+    return 1
+  fi
+  stage=$(sudo mktemp "$target.new.XXXXXX")
+  printf '%s' "$content" | sudo tee "$stage" >/dev/null
+  sudo chmod 644 "$stage"
+  sudo chown root:root "$stage" 2>/dev/null || true
+  sudo mv -Tf "$stage" "$target"
+}
+
+status() {
+  say "Security key sign-in for $user"
+  if [[ -x $module ]] && command -v pamu2fcfg >/dev/null; then
+    say "  pam-u2f         installed"
+  else
+    say "  pam-u2f         not installed (nomos-securitykey add offers to install it)"
+  fi
+  local tokens
+  tokens=$(fido2-token -L 2>/dev/null || true)
+  if [[ -n $tokens ]]; then
+    local name
+    name=$(sed -n '1s/.*(\(.*\))[[:space:]]*$/\1/p' <<<"$tokens")
+    say "  key plugged in  yes${name:+ ($name)}"
+  else
+    say "  key plugged in  no"
+  fi
+  say "  your keys       $(key_count) registered"
+  local f name
+  for f in sudo polkit-1; do
+    [[ $f == sudo ]] && name="sudo           " || name="admin prompts  "
+    if ours "$pamdir/$f"; then
+      say "  $name on"
+    elif has_u2f "$pamdir/$f"; then
+      say "  $name on (set up by hand; nomos-securitykey on switches it to the NomOS line)"
+    else
+      say "  $name off"
+    fi
+  done
+}
+
+need_tools() {
+  if [[ -x $module ]] && command -v pamu2fcfg >/dev/null && command -v fido2-token >/dev/null; then
+    return 0
+  fi
+  say "Security keys need the packages pam-u2f and libfido2 (both from Arch)."
+  ask "Install them now?" || return 1
+  sudo pacman -S --needed pam-u2f libfido2
+}
+
+# A key that always demands user verification (CTAP 2.1 alwaysUv) refuses a touch-only credential:
+# register it with its PIN (-N) or built-in verification (-V) instead. Others stay touch-only.
+reg_flags=()
+registration_flags() {
+  local options
+  options=$(sed -n 's/^options:[[:space:]]*//p' <<<"$1" | tr -d ' \r')
+  reg_flags=()
+  if [[ ,$options, == *,alwaysUv,* ]]; then
+    if [[ ,$options, == *,uv,* ]]; then
+      reg_flags=(-V)
+    elif [[ ,$options, == *,clientPin,* ]]; then
+      reg_flags=(-N)
+    else
+      return 1
+    fi
+  fi
+}
+
+add() {
+  need_tools || { err "Nothing changed."; return 1; }
+  local tokens device info
+  tokens=$(fido2-token -L 2>/dev/null || true)
+  if [[ -z $tokens ]]; then
+    err "No security key found. Plug it in (some keys need to be unlocked first) and try again."
+    return 1
+  fi
+  device=${tokens%%$'\n'*}
+  device=${device%%: *}
+  if ! info=$(fido2-token -I "$device" 2>/dev/null); then
+    err "Could not read the key. Unplug it, plug it in again and retry."
+    return 1
+  fi
+  if ! registration_flags "$info"; then
+    err "This key always asks for a PIN, but has none yet. Set one with: fido2-token -S $device"
+    return 1
+  fi
+  if [[ -L $authdir || ( -e $authdir && ! -d $authdir ) || -L $authfile || ( -e $authfile && ! -f $authfile ) ]]; then
+    err "$authdir or $authfile is not what it should be (a symlink?). Not touching it."
+    return 1
+  fi
+
+  local count new old content
+  count=$(key_count)
+  if (( count > 0 )); then
+    say "You already have $count key(s) registered. This adds another one, for example a spare key."
+  fi
+  sudo -v  # sign in once now, so the steps below do not interrupt
+  if [[ ${reg_flags[0]:-} == -N ]]; then
+    say "Enter the key's PIN when asked, then touch the key when it blinks …"
+  else
+    say "Touch the key when it blinks …"
+  fi
+  if (( count > 0 )); then
+    new=$(pamu2fcfg -n "${reg_flags[@]}") || { err "Registration failed, nothing changed."; return 1; }
+  else
+    new=$(pamu2fcfg -u "$user" "${reg_flags[@]}") || { err "Registration failed, nothing changed."; return 1; }
+  fi
+  [[ -n $new ]] || { err "The key sent nothing back, nothing changed."; return 1; }
+
+  old=$( [[ -f $authfile ]] && cat "$authfile" || true )
+  if (( count > 0 )); then
+    content=$(awk -v u="$user" -v add="$new" -F: '$1 == u { print $0 add; next } { print }' <<<"$old")
+  else
+    content=$( [[ -n $old ]] && printf '%s\n' "$old"; printf '%s' "$new" )
+  fi
+  if [[ -z $root ]]; then sudo install -d -m 755 -o root -g root "$authdir"; else mkdir -p "$authdir"; fi
+  put_root_file "$authfile" "$content"$'\n'
+  ok "Key registered ($((count + 1)) in total)."
+  if (( count == 0 )) || ! has_u2f "$pamdir/sudo"; then
+    on
+  else
+    say "Tip: keep the spare key somewhere safe, apart from the first one."
+  fi
+}
+
+# Content of a PAM file with our line added after the #%PAM header (and without any old pam_u2f line)
+with_key() {
+  local without
+  without=$(without_key "$1")
+  awk -v m="$marker" -v l="$pamline" '
+    !done && /^#%PAM/ { print; print m; print l; done = 1; next }
+    !done && !/^#/ { print m; print l; done = 1 }
+    { print }
+    END { if (!done) { print m; print l } }' <<<"$without"
+}
+
+without_key() {
+  grep -vxF "$marker" "$1" | grep -v 'pam_u2f\.so' || true
+}
+
+polkit_default=$'#%PAM-1.0\nauth      include      system-auth\naccount   include      system-auth\npassword  include      system-auth\nsession   include      system-auth'
+
+# Write $2 into PAM file $1, keeping a .nomos-bak copy of what was there
+write_pam() {
+  local file=$1 content=$2
+  if [[ -f $file ]]; then
+    sudo cp -a -- "$file" "$file.nomos-bak"
+  fi
+  put_root_file "$file" "$content"$'\n'
+}
+
+# sudo -k asks again for this one command without dropping the sign-in we already have,
+# so if the new setup does not work, we can still put the old file back.
+test_sudo() {
+  say ""
+  say "Test: touch your key now (or type your password) …"
+  if sudo -k true; then
+    ok "It works."
+    return 0
+  fi
+  err "The test failed. Putting the old sudo setup back."
+  sudo -n cp -a -- "$pamdir/sudo.nomos-bak" "$pamdir/sudo" && say "Restored, sudo works as before."
+  return 1
+}
+
+on() {
+  [[ -x $module ]] || need_tools || return 1
+  if (( $(key_count) == 0 )); then
+    err "No key registered for $user yet. Run: nomos-securitykey add"
+    return 1
+  fi
+  local f changed=0
+  sudo -v
+  for f in sudo polkit-1; do
+    local file=$pamdir/$f
+    if ours "$file"; then
+      continue
+    fi
+    if has_u2f "$file"; then
+      say "$f already uses a security key, set up by hand:"
+      grep 'pam_u2f\.so' "$file" | sed 's/^/    /'
+      ask "Replace it with the NomOS line (English prompt, undo with nomos-securitykey off)?" || continue
+    fi
+    if [[ -f $file ]]; then
+      write_pam "$file" "$(with_key "$file")"
+    else
+      local tmp
+      tmp=$(mktemp)
+      printf '%s\n' "$polkit_default" >"$tmp"
+      write_pam "$file" "$(with_key "$tmp")"
+      rm -f -- "$tmp"
+    fi
+    [[ $f == sudo ]] && changed=1
+    ok "$f: security key on."
+  done
+  if (( changed )) && [[ -z $root ]]; then
+    test_sudo
+  fi
+  say "Your password keeps working everywhere, the key is an addition."
+}
+
+off() {
+  local f
+  for f in sudo polkit-1; do
+    local file=$pamdir/$f
+    has_u2f "$file" || ours "$file" || continue
+    sudo -v
+    write_pam "$file" "$(without_key "$file")"
+    ok "$f: back to password only."
+  done
+}
+
+forget() {
+  off
+  if (( $(key_count) == 0 )); then
+    say "No keys registered for $user."
+    return 0
+  fi
+  local rest
+  rest=$(awk -v u="$user" -F: '$1 != u' "$authfile")
+  if [[ -z ${rest//[[:space:]]/} ]]; then
+    sudo rm -f -- "$authfile"
+  else
+    put_root_file "$authfile" "$rest"$'\n'
+  fi
+  ok "Your keys are forgotten."
+}
+
+case ${1:-status} in
+  status) status ;;
+  add) add ;;
+  on) on ;;
+  off) off ;;
+  forget) forget ;;
+  -h | --help | help) sed -n '2,14s/^# \{0,1\}//p' "$0" ;;
+  *)
+    err "Unknown command: $1"
+    sed -n '4,8s/^# \{0,1\}//p' "$0" >&2
+    exit 2
+    ;;
+esac

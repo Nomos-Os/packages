@@ -1,7 +1,8 @@
 # NomOS packages
 
 pacman repository for NomOS, an Arch-based distribution with niri and yami.
-It holds the system package `nomos-base` and the AUR apps that NomOS ships, built and signed.
+It holds the system package `nomos-base`, NomOS's own tools and the AUR apps that NomOS ships, built and
+signed.
 
 ## Setup
 
@@ -42,7 +43,8 @@ machines (`.github/workflows/build.yml`), daily and on every change:
    right away with a message.
 2. **Sign** (`sign.sh`), the only place that holds the key. The packages from step 1 are checked and
    signed, but never run. Anything posing as a NomOS or Arch package is rejected. The own packages from
-   `pkg/` are built here too, before the key is loaded.
+   `pkg/` are built here too, before the key is loaded. Tools written in Rust (`agentmeter`) are compiled
+   in this step, with the compiler from Arch and the exact library versions from their `Cargo.lock`.
 3. **Publish** (`publish.sh`), with write access but without the key. It uploads the result as the
    release `x86_64` and removes outdated files.
 

@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# nomos-bar: NomOS modules for the yami bar. Only touches your own yami settings.
+#   nomos-bar                 list the modules and whether they are in your bar
+#   nomos-bar add NAME …      put modules into the bar (right side, before the clock)
+#   nomos-bar remove NAME …   take them out again
+# Modules: updates (waiting updates, a click updates), agents (limits of your AI agents, needs agentmeter)
+set -euo pipefail
+src=${NOMOS_BAR_SRC:-/usr/share/nomos/yami/scripts}
+dst=${XDG_CONFIG_HOME:-$HOME/.config}/yami/scripts
+yami=${NOMOS_BAR_YAMI:-yami-shell}
+
+modules() { find "$src" -maxdepth 1 -type f -perm -u+x -printf '%f\n' 2>/dev/null | sort; }
+bar() { "$yami" config get barRight; }
+set_bar() { "$yami" config set barRight "$1" >/dev/null; }
+known() { modules | grep -qx "$1" || { echo "Unknown module: $1 (known: $(modules | paste -sd' '))" >&2; return 1; }; }
+
+case ${1:-list} in
+  list)
+    current=$(bar)
+    for m in $(modules); do
+      if jq -e --arg m "x:$m" 'index($m) != null' <<<"$current" >/dev/null; then
+        echo "  $m  in the bar"
+      else
+        echo "  $m  -  (nomos-bar add $m)"
+      fi
+    done
+    ;;
+  add)
+    shift
+    [ $# -gt 0 ] || { echo "Which module? $(modules | paste -sd' ')" >&2; exit 2; }
+    mkdir -p "$dst"
+    current=$(bar)
+    for m in "$@"; do
+      known "$m"
+      ln -sfn "$src/$m" "$dst/$m"
+      # before the clock (and its separator), else at the end; never twice
+      current=$(jq -c --arg m "x:$m" '
+        if index($m) != null then .
+        elif index("clock") != null then .[:index("clock")] + [$m, "sep"] + .[index("clock"):]
+        else . + ["sep", $m] end' <<<"$current")
+      echo "added: $m"
+    done
+    set_bar "$current"
+    ;;
+  remove)
+    shift
+    current=$(bar)
+    for m in "$@"; do
+      # the module and the separator that came with it
+      current=$(jq -c --arg m "x:$m" '
+        (index($m)) as $i
+        | if $i == null then .
+          elif .[$i + 1] == "sep" then .[:$i] + .[$i + 2:]
+          elif $i > 0 and .[$i - 1] == "sep" then .[:$i - 1] + .[$i + 1:]
+          else .[:$i] + .[$i + 1:] end' <<<"$current")
+      if [ -L "$dst/$m" ]; then rm -f -- "$dst/$m"; fi
+      echo "removed: $m"
+    done
+    set_bar "$current"
+    ;;
+  -h | --help) sed -n '2,6s/^# \{0,1\}//p' "$0" ;;
+  *) sed -n '2,6s/^# \{0,1\}//p' "$0" >&2; exit 2 ;;
+esac

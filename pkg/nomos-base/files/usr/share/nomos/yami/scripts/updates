@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# yami bar module x:updates: how many updates are waiting; a click runs nomos-update in a terminal.
+# Checks at most every NOMOS_UPDATE_CHECK_HOURS hours (default 3), in the background and at low
+# priority. Shows nothing while everything is up to date. Add it with: nomos-bar add updates
+check=${NOMOS_UPDATE_CHECK:-/usr/lib/nomos/update-check}
+cache=${XDG_CACHE_HOME:-$HOME/.cache}/nomos/updates
+every=$(( ${NOMOS_UPDATE_CHECK_HOURS:-3} * 3600 ))
+click="xdg-terminal-exec --title='NomOS Update' sh -c 'nomos-update; echo; read -r -p \"Press Enter to close \" _'"
+
+while :; do
+  checked=0 count=0
+  if [ -r "$cache" ]; then
+    { read -r checked; read -r count; } <"$cache"
+  fi
+  case $checked in '' | *[!0-9]*) checked=0 ;; esac
+  if [ $(( $(date +%s) - checked )) -ge "$every" ]; then
+    nice -n 19 "$check" >/dev/null 2>&1 &
+  fi
+  case $count in
+    error) jq -cn --arg c "$click" '{text: "updates ?", icon: "bell", color: "dim", click: $c}' ;;
+    '' | 0 | *[!0-9]*) echo '{"text": ""}' ;;
+    *) jq -cn --arg t "$count" --arg c "$click" '{text: $t, icon: "bell", color: "accent", click: $c}' ;;
+  esac || exit 0
+  sleep 60
+done

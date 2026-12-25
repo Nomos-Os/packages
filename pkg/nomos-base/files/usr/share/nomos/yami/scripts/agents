@@ -1,0 +1,7 @@
+#!/bin/sh
+# yami bar module x:agents: session and weekly limits of your AI agents, from agentmeter
+# (numbers via Hermes, agentmeter never reads a token). Add it with: nomos-bar add agents
+for a in agentmeter "$HOME/.local/bin/agentmeter"; do
+  if command -v "$a" >/dev/null 2>&1; then exec "$a" bar; fi
+done
+printf '{"text": "agentmeter missing", "color": "dim", "interval": 3600}\n'

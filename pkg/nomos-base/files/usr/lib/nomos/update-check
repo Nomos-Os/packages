@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Counts the updates that are waiting, for the bar module x:updates. Nothing is installed.
+# Asks only the configured Arch mirrors and the NomOS repo (checkupdates, with its own copy of the
+# package database, so pacman's own is untouched) and, if yay or paru is installed, the AUR.
+# The result goes to ~/.cache/nomos/updates: the time, the count (or "error"), then one line per package.
+#   update-check           check now and print the count
+#   update-check --reset   note "0 updates, as of now" (nomos-update does this when it is done)
+set -uo pipefail
+dir=${XDG_CACHE_HOME:-$HOME/.cache}/nomos
+cache=$dir/updates
+mkdir -p "$dir"
+run() { if command -v mullvad-exclude >/dev/null; then mullvad-exclude "$@"; else "$@"; fi; }
+
+if [ "${1:-}" = --reset ]; then
+  printf '%s\n0\n' "$(date +%s)" >"$cache.tmp" && mv -f "$cache.tmp" "$cache"
+  exit 0
+fi
+
+# Only one check at a time (the bar and a manual call could meet)
+exec 9>"$dir/updates.lock"
+flock -n 9 || exit 0
+
+list=$(mktemp)
+trap 'rm -f "$list"' EXIT
+state=ok
+# The real pacman inside: a split-tunnel wrapper in ~/.local/bin goes through the setuid
+# mullvad-exclude, which drops fakeroot's LD_PRELOAD and breaks checkupdates. run() already keeps
+# the whole check outside the tunnel.
+run env PATH=/usr/local/bin:/usr/bin:/bin checkupdates --nocolor >"$list" 2>/dev/null
+case $? in 0 | 2) ;; *) state=error ;; esac
+if command -v yay >/dev/null; then
+  run yay -Qua 2>/dev/null >>"$list" || true
+elif command -v paru >/dev/null; then
+  run paru -Qua 2>/dev/null >>"$list" || true
+fi
+count=$(grep -c . "$list")
+[ "$state" = error ] && [ "$count" = 0 ] && count=error
+{ date +%s; echo "$count"; cat "$list"; } >"$cache.tmp" && mv -f "$cache.tmp" "$cache"
+echo "$count"

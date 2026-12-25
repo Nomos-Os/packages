@@ -19,7 +19,7 @@ wireguard-tools            repo  # WireGuard-Tools (VPN)
 dialect                    repo  # Dialect (translation)
 foot                       repo  # foot (Terminal)
 kate                       repo  # Kate (Texteditor/IDE)
-dolphin                    repo  # Dolphin (Dateimanager)
+# File manager: yami-files comes with the desktop (installer/post-install.sh), Dolphin is in "bloat"
 yazi                       repo  # Yazi (Dateimanager)
 gwenview                   repo  # Gwenview (Bildbetrachter)
 nomacs                     aur   # nomacs (Bildbetrachter)

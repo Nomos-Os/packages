@@ -1,0 +1,54 @@
+# Maintainer: NomOS
+# agentmeter: limits and token counts of your AI coding agents, as desktop panel, bar module and in
+# the terminal. The source is tools/agentmeter in the NomOS repo; scripts/packages-publish.sh puts it
+# into files/ here when it exports the public repo.
+pkgname=agentmeter
+pkgver=0.1.1
+pkgrel=1
+pkgdesc='Limits and token counts of your AI coding agents, as desktop panel, bar module and in the terminal'
+arch=(x86_64)
+url='https://github.com/Nomos-Os/packages/tree/main/pkg/agentmeter'
+license=(MIT)
+depends=(glibc gcc-libs quickshell qt6-svg python jq)
+makedepends=(rust)
+optdepends=(
+  'libnotify: a notification when a limit is almost used up'
+  'xdg-terminal-exec: the terminal view on a click when the panel cannot start'
+)
+options=(!debug !lto)  # Cargo.toml turns on Rust's own LTO
+
+prepare() {
+  local from=$startdir/files
+  [ -d "$from" ] || from=$startdir/../../../tools/agentmeter
+  rm -rf "$srcdir/agentmeter"; mkdir "$srcdir/agentmeter"
+  cp -r "$from"/{Cargo.toml,Cargo.lock,LICENSE,README.md,src,panel} "$srcdir/agentmeter/"
+  cd "$srcdir/agentmeter"
+  grep -qx "version = \"$pkgver\"" Cargo.toml || { echo "pkgver and Cargo.toml differ"; return 1; }
+  # exact versions and checksums from Cargo.lock
+  cargo fetch --locked
+}
+
+build() {
+  cd "$srcdir/agentmeter"
+  export CARGO_TARGET_DIR=target RUSTFLAGS="--remap-path-prefix=$srcdir=/build --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo"
+  cargo build --release --frozen
+}
+
+check() {
+  cd "$srcdir/agentmeter"
+  export CARGO_TARGET_DIR=target RUSTFLAGS="--remap-path-prefix=$srcdir=/build --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo"
+  cargo test --release --frozen
+}
+
+package() {
+  cd "$srcdir/agentmeter"
+  install -Dm755 target/release/agentmeter "$pkgdir/usr/bin/agentmeter"
+  install -d "$pkgdir/usr/share/agentmeter"
+  cp -r panel "$pkgdir/usr/share/agentmeter/panel"
+  find "$pkgdir/usr/share/agentmeter" -name __pycache__ -prune -exec rm -r {} +
+  find "$pkgdir/usr/share/agentmeter" -type d -exec chmod 755 {} +
+  find "$pkgdir/usr/share/agentmeter" -type f -exec chmod 644 {} +
+  chmod 755 "$pkgdir"/usr/share/agentmeter/panel/{collect,collectors/*}
+  install -Dm644 -t "$pkgdir/usr/share/licenses/agentmeter" LICENSE panel/LICENSE.omarchy
+  install -Dm644 README.md "$pkgdir/usr/share/doc/agentmeter/README.md"
+}

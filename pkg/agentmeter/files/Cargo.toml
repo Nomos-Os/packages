@@ -1,0 +1,16 @@
+[package]
+name = "agentmeter"
+version = "0.1.1"
+edition = "2024"
+license = "MIT"
+description = "Session and weekly limits of your AI coding agents, in the terminal and in the bar"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+libc = "0.2"
+
+[profile.release]
+lto = true
+strip = true
+codegen-units = 1

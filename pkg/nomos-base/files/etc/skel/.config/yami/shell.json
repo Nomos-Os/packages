@@ -42,5 +42,30 @@
   ],
   "lyricsNet": false,
   "mediaArtNet": false,
-  "updateCheck": false
+  "updateCheck": false,
+  "barRight": [
+    "tray",
+    "sep",
+    "net",
+    "kb",
+    "cpu",
+    "ram",
+    "bat",
+    "profile",
+    "sep",
+    "vol",
+    "sep",
+    "x:updates",
+    "sep",
+    "clock",
+    "sep",
+    "settings",
+    "power"
+  ],
+  "customBinds": [
+    {
+      "key": "Mod+Ctrl+Print",
+      "cmd": "nomos-ocr"
+    }
+  ]
 }

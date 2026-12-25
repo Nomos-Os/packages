@@ -1,0 +1,43 @@
+#!/bin/bash
+# Refresh the usage records the panel shows: collect [--force] [--limits-only]
+#
+# Every program in collectors/ prints one JSON record; they are written to
+# ~/.local/state/agentmeter/usage/, where the panel watches them.
+# From Omarchy 4.0.6 (bin/omarchy-agent-usage-update), MIT, see LICENSE.omarchy.
+
+here=$(dirname "$(readlink -f "$0")")
+usage_dir="${XDG_STATE_HOME:-$HOME/.local/state}/agentmeter/usage"
+mkdir -p "$usage_dir"
+
+ask=(--json)
+for arg in "$@"; do
+  [[ $arg == --force ]] && ask+=(--refresh)
+done
+# one question to agentmeter for all collectors; without an answer they still count tokens
+AGENTMETER_LIMITS=$("${AGENTMETER_BIN:-agentmeter}" "${ask[@]}" 2>/dev/null)
+export AGENTMETER_LIMITS
+
+collect() {
+  local agent="$1" record tmp
+  shift
+  if ! record=$("$here/collectors/$agent" "$@") || ! jq -e .id >/dev/null 2>&1 <<<"$record"; then
+    echo "agentmeter: $agent collector failed" >&2
+    return 1
+  fi
+  tmp=$(mktemp "$usage_dir/.$agent.XXXXXX")
+  printf '%s\n' "$record" >"$tmp"
+  mv "$tmp" "$usage_dir/$agent.json"
+}
+
+pids=()
+for collector in "$here"/collectors/*; do
+  [[ -x $collector ]] || continue
+  collect "${collector##*/}" "$@" &
+  pids+=($!)
+done
+
+status=0
+for pid in "${pids[@]}"; do
+  wait "$pid" || status=1
+done
+exit $status

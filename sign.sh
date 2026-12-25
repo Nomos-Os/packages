@@ -76,7 +76,10 @@ for p in "$here"/pkg/*/; do
   own+=("${names[@]}")
   if in_db "${names[0]}-$ver"; then log "${names[0]} $ver: aktuell"; continue; fi
   log "${names[0]}: baue $ver"
-  # Own packages only ship files and need no dependencies to build
+  # Most own packages only ship files. Build tools (rust for agentmeter) come from Arch, never from
+  # [nomos] or the AUR; crates are pinned by checksum in Cargo.lock and run as builder, without the key.
+  mapfile -t tools < <(awk -F' = ' '/^\tmakedepends = /{print $2}' <<< "$info")
+  [ ${#tools[@]} -eq 0 ] || pacman -S --noconfirm --needed --asdeps "${tools[@]}"
   (cd "$dir" && as_builder PKGDEST="$work/built" makepkg --nodeps --noconfirm --force)
 done
 pkill -KILL -u builder || true   # nothing of a build may still run when the key arrives
