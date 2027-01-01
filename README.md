@@ -7,7 +7,7 @@ signed.
 ## Setup
 
 ```bash
-curl -fsSLO https://github.com/nomos-os/packages/raw/main/nomos.asc
+curl -fsSLO https://github.com/Project-Sanguine/packages/raw/main/nomos.asc
 sudo pacman-key --add nomos.asc
 sudo pacman-key --lsign-key BA2989BBD75F91AC0B849464DAA3768F05B61E7B
 ```
@@ -17,7 +17,7 @@ Then add to `/etc/pacman.conf`:
 ```ini
 [nomos]
 SigLevel = Required
-Server = https://github.com/nomos-os/packages/releases/download/$arch
+Server = https://github.com/Project-Sanguine/packages/releases/download/$arch
 ```
 
 Then install `sudo pacman -S nomos-keyring`. A future key change then arrives with a normal update.
@@ -64,7 +64,7 @@ run -e IN=/out/aur -e OUT=/out/repo $img /src/sign.sh
 The files of this repository are under the MIT licence. The exception is the adapted font NomOS Kontor
 in `nomos-base`, built from TeX Gyre Heros: like the original it is under the GUST Font License. The
 packaged programs keep their own licences. Which ones, and where their source code lives, is listed per
-package on the [release page](https://github.com/Nomos-Os/packages/releases/tag/x86_64). The list is
+package on the [release page](https://github.com/Project-Sanguine/packages/releases/tag/x86_64). The list is
 regenerated on every build from the package database and `lists/quellen.txt`.
 
 ## Security issues

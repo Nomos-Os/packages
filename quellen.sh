@@ -3,7 +3,7 @@
 #   ./quellen.sh nomos.db > release.md
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-url=https://github.com/Nomos-Os/packages
+url=https://github.com/Project-Sanguine/packages
 cat <<EOF
 pacman repository for NomOS. Setup: see the [README]($url#setup).
 
