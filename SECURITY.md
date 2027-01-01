@@ -12,7 +12,7 @@ NomOS is maintained by one person. The goal is a first answer within a week.
 everything NomOS configures itself.
 
 **Better reported to the project itself:** vulnerabilities in the packaged programs, for example in a
-browser. NomOS ships them unchanged; where they come from is listed on the
+browser. NomOS ships them unchanged, except for two small patches to yami in `pkg/yami-bin/files`; where they come from is listed on the
 [release page](https://github.com/Project-Sanguine/packages/releases/tag/x86_64). If NomOS does not ship a fix
 that is already available, report that here.
 

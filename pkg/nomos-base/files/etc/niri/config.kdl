@@ -1,7 +1,7 @@
 // NomOS default niri config (niri 26.04). Installed as /etc/niri/config.kdl and copied to
 // ~/.config/niri/config.kdl for every new user (/etc/skel). Docs: https://niri-wm.github.io/niri/
 //
-// The desktop is yami (bar, launcher, dock, lock and login screen). The include below brings its
+// The desktop is yami (bar, dock, lock and login screen), the launcher is Switchblade. The include below brings its
 // niri look, keys, window rules and screens, written by yami-shell into ~/.config/yami/niri and
 // switched in yami's settings (Mod+S). What is written after the include wins.
 
@@ -14,7 +14,17 @@ include optional=true "~/.config/yami/niri/yami.kdl"
 // Keep every clipboard format (images too) after the source app closes.
 spawn-at-startup "wl-clip-persist" "--clipboard" "regular"
 
+// Switchblade: launcher, file search and clipboard history. If it is removed, the keys open yami's.
+spawn-sh-at-startup "command -v switchblade >/dev/null && exec switchblade --background"
+window-rule {
+    match app-id="^switchblade$"
+    open-floating true
+}
+
 binds {
+    Mod+Space repeat=false hotkey-overlay-title="Launcher" { spawn-sh "switchblade --toggle || yami-shell msg launcher"; }
+    Mod+V repeat=false hotkey-overlay-title="Clipboard history" { spawn-sh "switchblade switchblade://mode/clipboard || yami-shell msg clipboard"; }
+
     // foot is the NomOS terminal (yami would start kitty)
     Mod+T hotkey-overlay-title="Terminal" { spawn "foot"; }
     Mod+Return hotkey-overlay-title="Terminal" { spawn "foot"; }

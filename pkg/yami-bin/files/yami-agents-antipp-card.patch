@@ -1,0 +1,202 @@
+diff --git i/shell/agents/src/polkit.rs w/shell/agents/src/polkit.rs
+index 64f9b27..51f70c2 100644
+--- i/shell/agents/src/polkit.rs
++++ w/shell/agents/src/polkit.rs
+@@ -12,6 +12,7 @@ use yami_px::font::PX;
+ use yami_px::gfx::{BoxStyle, R};
+ use yami_px::ui::{Cur, Field, Tone};
+ use std::io::{BufRead, BufReader, Write};
++use std::os::unix::net::UnixStream;
+ use std::sync::mpsc;
+ use std::sync::Mutex;
+ use std::time::Instant;
+@@ -105,6 +106,73 @@ fn pick(ids: &[(String, HashMap<String, OwnedValue>)]) -> Option<String> {
+     user_name(uid)
+ }
+ 
++/// Where a request is shown and answered: in antipp's card (the same one sudo and every key touch
++/// use) when its watcher runs and is free, otherwise in our own window.
++enum Front {
++    Window(Sender<Msg>, mpsc::Receiver<Option<String>>),
++    /// The card stays as long as this connection is open.
++    Card(#[allow(dead_code)] UnixStream, #[allow(dead_code)] crate::reload::Busy),
++}
++
++fn antipp() -> Option<UnixStream> {
++    let dir = std::env::var_os("XDG_RUNTIME_DIR")?;
++    UnixStream::connect(std::path::Path::new(&dir).join("antipp.sock")).ok()
++}
++
++fn one_line(s: &str) -> String {
++    s.chars().map(|c| if c.is_control() { ' ' } else { c }).collect()
++}
++
++/// open cards, so that polkitd can withdraw a request: cookie → connection
++static CARDS: Mutex<Vec<(String, UnixStream)>> = Mutex::new(Vec::new());
++
++impl Front {
++    /// Ask antipp to show the request; None: not there or busy with something else.
++    fn card(cookie: &str, message: &str, what: &str) -> Option<Front> {
++        let mut c = antipp()?;
++        writeln!(c, "POLKIT {}\t{}", one_line(message), one_line(what)).ok()?;
++        c.set_read_timeout(Some(std::time::Duration::from_secs(2))).ok()?;
++        let mut line = String::new();
++        BufReader::new(&c).read_line(&mut line).ok()?;
++        if line != "READY\n" {
++            return None;
++        }
++        CARDS.lock().unwrap().push((cookie.into(), c.try_clone().ok()?));
++        Some(Front::Card(c, crate::reload::Busy::take()))
++    }
++
++    fn send(&self, e: Ev) {
++        if let Front::Window(tx, _) = self {
++            let _ = tx.send(Msg::Auth(e));
++        }
++    }
++
++    /// PAM wants an answer; None: cancelled.
++    fn answer(&self, prompt: &str) -> Option<String> {
++        match self {
++            Front::Window(_, rx) => rx.recv().ok().flatten(),
++            Front::Card(..) => {
++                let mut c = antipp()?;
++                writeln!(c, "ASK {}", one_line(prompt)).ok()?;
++                let mut line = String::with_capacity(1024); // no stray copies by growing
++                BufReader::new(c).read_line(&mut line).ok()?;
++                let pass = line.strip_prefix("OK ").map(|p| p.trim_end_matches('\n').to_string());
++                yami_px::ui::wipe(&mut line);
++                pass
++            }
++        }
++    }
++}
++
++/// What the request is about: the command for pkexec, otherwise polkit's action id.
++fn subject(action: &str, details: &HashMap<String, String>) -> String {
++    let get = |k: &str| details.get(k).filter(|v| !v.is_empty());
++    match get("command_line").or_else(|| get("program")) {
++        Some(cmd) => format!("pkexec {cmd}"),
++        None => action.to_string(),
++    }
++}
++
+ enum Out {
+     Ok,
+     Bad,
+@@ -112,7 +180,7 @@ enum Out {
+ }
+ 
+ /// один заход PAM через помощника: строки PAM_* туда-сюда до SUCCESS/FAILURE
+-fn session(user: &str, cookie: &str, tx: &Sender<Msg>, rx: &mpsc::Receiver<Option<String>>) -> Out {
++fn session(user: &str, cookie: &str, front: &Front) -> Out {
+     let (mut w, r): (Box<dyn Write>, Box<dyn std::io::Read>) = if let Ok(s) = std::os::unix::net::UnixStream::connect(SOCKET) {
+         let Ok(s2) = s.try_clone() else { return Out::Bad };
+         let mut w: Box<dyn Write> = Box::new(s);
+@@ -133,9 +201,6 @@ fn session(user: &str, cookie: &str, tx: &Sender<Msg>, rx: &mpsc::Receiver<Optio
+         });
+         (Box::new(i), Box::new(o))
+     };
+-    let send = |e: Ev| {
+-        let _ = tx.send(Msg::Auth(e));
+-    };
+     for line in BufReader::new(r).lines() {
+         let Ok(line) = line else { break };
+         let line = line.trim_end();
+@@ -143,9 +208,9 @@ fn session(user: &str, cookie: &str, tx: &Sender<Msg>, rx: &mpsc::Receiver<Optio
+         let rest = rest.trim().to_string();
+         match head {
+             "PAM_PROMPT_ECHO_OFF" | "PAM_PROMPT_ECHO_ON" => {
+-                send(Ev::Prompt { cookie: cookie.into(), prompt: rest, echo: head.ends_with("ON") });
+-                match rx.recv() {
+-                    Ok(Some(mut p)) => {
++                front.send(Ev::Prompt { cookie: cookie.into(), prompt: rest.clone(), echo: head.ends_with("ON") });
++                match front.answer(&rest) {
++                    Some(mut p) => {
+                         let ok = writeln!(w, "{p}").and_then(|_| w.flush()).is_ok();
+                         yami_px::ui::wipe(&mut p);
+                         if !ok {
+@@ -155,7 +220,7 @@ fn session(user: &str, cookie: &str, tx: &Sender<Msg>, rx: &mpsc::Receiver<Optio
+                     _ => return Out::Cancel,
+                 }
+             }
+-            "PAM_ERROR_MSG" | "PAM_TEXT_INFO" => send(Ev::Info { cookie: cookie.into(), text: rest }),
++            "PAM_ERROR_MSG" | "PAM_TEXT_INFO" => front.send(Ev::Info { cookie: cookie.into(), text: rest }),
+             "SUCCESS" => return Out::Ok,
+             "FAILURE" => return Out::Bad,
+             _ => {}
+@@ -167,27 +232,30 @@ fn session(user: &str, cookie: &str, tx: &Sender<Msg>, rx: &mpsc::Receiver<Optio
+ #[zbus::interface(name = "org.freedesktop.PolicyKit1.AuthenticationAgent")]
+ impl Agent {
+     #[allow(clippy::too_many_arguments)]
+-    async fn begin_authentication(&self, #[zbus(header)] hdr: zbus::message::Header<'_>, #[zbus(connection)] conn: &zbus::Connection, action_id: String, message: String, _icon_name: String, _details: HashMap<String, String>, cookie: String, identities: Vec<(String, HashMap<String, OwnedValue>)>) -> Result<(), PkError> {
++    async fn begin_authentication(&self, #[zbus(header)] hdr: zbus::message::Header<'_>, #[zbus(connection)] conn: &zbus::Connection, action_id: String, message: String, _icon_name: String, details: HashMap<String, String>, cookie: String, identities: Vec<(String, HashMap<String, OwnedValue>)>) -> Result<(), PkError> {
+         // окно пароля открывает только сам polkitd: чужой процесс на шине не нарисует «фишинг»
+         if !from_polkit(&hdr, conn).await {
+             return Err(PkError::Failed("not polkitd".into()));
+         }
+         let Some(user) = pick(&identities) else { return Err(PkError::Failed("no unix-user identity".into())) };
+-        let (ptx, prx) = mpsc::channel();
+-        REPLY.lock().unwrap().push((cookie.clone(), ptx));
+         let (done_tx, done_rx) = async_channel::bounded::<Result<(), PkError>>(1);
+         let tx = self.tx.clone();
+-        let _ = tx.send(Msg::Auth(Ev::Begin { cookie: cookie.clone(), message, action: action_id, user: user.clone() }));
+         std::thread::spawn(move || {
++            let front = Front::card(&cookie, &message, &subject(&action_id, &details)).unwrap_or_else(|| {
++                let (ptx, prx) = mpsc::channel();
++                REPLY.lock().unwrap().push((cookie.clone(), ptx));
++                Front::Window(tx, prx)
++            });
++            front.send(Ev::Begin { cookie: cookie.clone(), message, action: action_id, user: user.clone() });
+             let mut res = Err(PkError::Failed("authentication failed".into()));
+             for _ in 0..TRIES {
+-                match session(&user, &cookie, &tx, &prx) {
++                match session(&user, &cookie, &front) {
+                     Out::Ok => {
+                         res = Ok(());
+                         break;
+                     }
+                     Out::Bad => {
+-                        let _ = tx.send(Msg::Auth(Ev::Fail { cookie: cookie.clone() }));
++                        front.send(Ev::Fail { cookie: cookie.clone() });
+                     }
+                     Out::Cancel => {
+                         res = Err(PkError::Cancelled("cancelled".into()));
+@@ -196,7 +264,9 @@ impl Agent {
+                 }
+             }
+             REPLY.lock().unwrap().retain(|(c, _)| *c != cookie);
+-            let _ = tx.send(Msg::Auth(Ev::End { cookie }));
++            CARDS.lock().unwrap().retain(|(c, _)| *c != cookie);
++            front.send(Ev::End { cookie });
++            drop(front); // closes the card
+             let _ = done_tx.send_blocking(res);
+         });
+         done_rx.recv().await.unwrap_or(Err(PkError::Cancelled("agent stopped".into())))
+@@ -204,6 +274,9 @@ impl Agent {
+ 
+     async fn cancel_authentication(&self, #[zbus(header)] hdr: zbus::message::Header<'_>, #[zbus(connection)] conn: &zbus::Connection, cookie: String) {
+         if from_polkit(&hdr, conn).await {
++            if let Some((_, c)) = CARDS.lock().unwrap().iter().find(|(k, _)| *k == cookie) {
++                let _ = c.shutdown(std::net::Shutdown::Both); // antipp closes the card and a prompt in it
++            }
+             reply(&cookie, None);
+         }
+     }
+@@ -385,3 +458,16 @@ impl App {
+         self.dirty();
+     }
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn names_the_command_or_the_action() {
++        let d = |k: &str, v: &str| HashMap::from([(k.to_string(), v.to_string())]);
++        assert_eq!(subject("org.x.exec", &d("command_line", "/usr/bin/id -u")), "pkexec /usr/bin/id -u");
++        assert_eq!(subject("org.x.exec", &d("program", "/usr/bin/id")), "pkexec /usr/bin/id");
++        assert_eq!(subject("org.x.mount", &HashMap::new()), "org.x.mount");
++    }
++}

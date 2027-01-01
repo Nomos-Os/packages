@@ -1,0 +1,128 @@
+diff --git i/src/fm.rs w/src/fm.rs
+index 2b5e03e..d342d37 100644
+--- i/src/fm.rs
++++ w/src/fm.rs
+@@ -821,17 +821,80 @@ pub fn refilter(v: &mut View, cfg: &Cfg, pick: Option<&Vec<Pat>>) {
+         .collect();
+ }
+ 
++/// One step of a glob: `*`, `?`, a plain character or a class such as `[pP]`, `[0-9]`, `[!a]`.
++enum Tok {
++    Star,
++    Any,
++    One(char),
++    Class(bool, Vec<(char, char)>),
++}
++
++fn glob_tokens(pat: &str) -> Vec<Tok> {
++    let p: Vec<char> = pat.to_lowercase().chars().collect();
++    let (mut out, mut i) = (vec![], 0);
++    while i < p.len() {
++        match p[i] {
++            '*' => out.push(Tok::Star),
++            '?' => out.push(Tok::Any),
++            '[' => {
++                let neg = matches!(p.get(i + 1), Some('!' | '^'));
++                let from = i + 1 + neg as usize;
++                // a `]` right after the bracket is an ordinary member of the class
++                match (from + 1..p.len()).find(|&k| p[k] == ']') {
++                    Some(end) => {
++                        let (mut set, mut k) = (vec![], from);
++                        while k < end {
++                            if k + 2 < end && p[k + 1] == '-' {
++                                set.push((p[k], p[k + 2]));
++                                k += 3;
++                            } else {
++                                set.push((p[k], p[k]));
++                                k += 1;
++                            }
++                        }
++                        out.push(Tok::Class(neg, set));
++                        i = end;
++                    }
++                    None => out.push(Tok::One('[')),
++                }
++            }
++            c => out.push(Tok::One(c)),
++        }
++        i += 1;
++    }
++    out
++}
++
++/// Case-insensitive glob. Classes matter: the portal spec tells apps to ask for `*.[pP][nN][gG]`,
++/// and Chromium-based browsers do. Two pointers instead of recursion: never exponential.
+ pub(crate) fn glob_match(pat: &str, s: &str) -> bool {
+-    let (p, s): (Vec<char>, Vec<char>) = (pat.to_lowercase().chars().collect(), s.to_lowercase().chars().collect());
+-    pub(crate) fn m(p: &[char], s: &[char]) -> bool {
+-        match p.first() {
+-            None => s.is_empty(),
+-            Some('*') => (0..=s.len()).any(|i| m(&p[1..], &s[i..])),
+-            Some('?') => !s.is_empty() && m(&p[1..], &s[1..]),
+-            Some(c) => s.first() == Some(c) && m(&p[1..], &s[1..]),
++    let (p, s) = (glob_tokens(pat), s.to_lowercase().chars().collect::<Vec<char>>());
++    let (mut pi, mut si) = (0, 0);
++    let mut back: Option<(usize, usize)> = None;
++    while si < s.len() {
++        let hit = match p.get(pi) {
++            Some(Tok::Star) => {
++                back = Some((pi, si));
++                pi += 1;
++                continue;
++            }
++            Some(Tok::Any) => true,
++            Some(Tok::One(c)) => *c == s[si],
++            Some(Tok::Class(neg, set)) => set.iter().any(|&(a, b)| (a..=b).contains(&s[si])) != *neg,
++            None => false,
++        };
++        if hit {
++            pi += 1;
++            si += 1;
++        } else if let Some((star, at)) = back {
++            back = Some((star, at + 1));
++            pi = star + 1;
++            si = at + 1;
++        } else {
++            return false;
+         }
+     }
+-    m(&p, &s)
++    p[pi..].iter().all(|t| matches!(t, Tok::Star))
+ }
+ 
+ pub fn matches(e: &Entry, pats: &[Pat]) -> bool {
+@@ -883,3 +946,34 @@ pub fn copy_text(s: &str) {
+         let _ = ch.wait();
+     }
+ }
++
++#[cfg(test)]
++mod glob_tests {
++    use super::glob_match;
++
++    #[test]
++    fn classes_as_chromium_sends_them() {
++        for name in ["a.png", "a.PNG", "my.photo.Png"] {
++            assert!(glob_match("*.[pP][nN][gG]", name), "{name}");
++        }
++        assert!(glob_match("*.[tT][aA][rR].[gG][zZ]", "x.tar.gz"));
++        assert!(glob_match("*.[mM][pP]3", "song.MP3"));
++        assert!(!glob_match("*.[pP][nN][gG]", "a.jpg"));
++        assert!(!glob_match("*.[pP][nN][gG]", "png"));
++    }
++
++    #[test]
++    fn ranges_negation_and_odd_brackets() {
++        assert!(glob_match("img[0-9].raw", "img7.raw") && !glob_match("img[0-9].raw", "imgx.raw"));
++        assert!(glob_match("[!a]b", "cb") && !glob_match("[!a]b", "ab"));
++        assert!(glob_match("[]]", "]") && glob_match("a[b", "a[b") && glob_match("[", "["));
++    }
++
++    #[test]
++    fn plain_globs_still_work() {
++        assert!(glob_match("*", "") && glob_match("*", "x") && glob_match("*.*", "a.b"));
++        assert!(glob_match("*.PNG", "a.png") && glob_match("a?c", "abc") && !glob_match("a?c", "ac"));
++        assert!(glob_match("*a*b", "xaybzb") && !glob_match("*a*b", "xaybz"));
++        assert!(!glob_match(&"*a".repeat(200), &"a".repeat(199)));
++    }
++}

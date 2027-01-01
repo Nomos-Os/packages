@@ -18,4 +18,5 @@ alpaca-ai               https://github.com/Jeffser/Alpaca/tree/{ver}
 theia-electron          https://github.com/eclipse-theia/theia/tree/v{ver}
 limine-mkinitcpio-hook  https://gitlab.com/Zesko/limine-entry-tool/-/tree/{ver}
 limine-snapper-sync     https://gitlab.com/Zesko/limine-snapper-sync/-/tree/{ver}
+switchblade-bin         https://github.com/anomalyco/switchblade/tree/v{ver}
 yami-bin                https://github.com/Trendorin/yami/tree/v{ver}

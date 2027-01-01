@@ -1,4 +1,9 @@
-# NomOS: upstream packaging/arch/PKGBUILD of yami v3.0.0, unchanged. The sha256 matches the release's
+# NomOS: upstream packaging/arch/PKGBUILD of yami v3.0.0, with two programs built from source because
+# we patch them (files/*.patch; drop a patch once upstream has the fix):
+#   yami-files   the file dialog hid every file when an app asks for *.[pP][nN][gG], as the portal
+#                documentation recommends and Chromium browsers do ("Custom Files")
+#   yami-agents  polkit requests appear in antipp's card when antipp runs, else in yami's own window
+# Everything else comes from the release. Its sha256 matches the release's
 # SHA256SUMS, whose ssh signature (yami-release, keys/allowed_signers) was checked on 2026-11-27.
 # --managed turns yami's own updater off: updates come through pacman.
 # yami from the release's ready binaries (tools/dist.sh), one package per program.
@@ -6,14 +11,43 @@
 pkgbase=yami-bin
 pkgname=(yami-shell-bin yami-files-bin yami-view-bin yami-play-bin yami-shot-bin yami-greet-bin)
 pkgver=3.0.0
-pkgrel=1
+pkgrel=2
 pkgdesc='Lightweight pixel-art Wayland desktop for the niri compositor'
 arch=(x86_64)
 url='https://github.com/Trendorin/yami'
 license=(MIT)
-options=(!strip !debug)
-source=("https://github.com/Trendorin/yami/releases/download/v$pkgver/yami-$pkgver-x86_64-linux.tar.gz")
-sha256sums=('eb90484e17f052deb025bb33645cf50276ccdeb8d1a15601634ace47713f9200') # tools/release.sh writes it
+makedepends=(rust git libxkbcommon)  # git: yami-files takes yami-px from a pinned commit
+options=(!strip !debug !lto)
+source=("https://github.com/Trendorin/yami/releases/download/v$pkgver/yami-$pkgver-x86_64-linux.tar.gz"
+        "yami-src-$pkgver.tar.gz::https://github.com/Trendorin/yami/archive/refs/tags/v$pkgver.tar.gz"
+        "yami-files-src-$pkgver.tar.gz::https://github.com/Trendorin/yami-files/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('eb90484e17f052deb025bb33645cf50276ccdeb8d1a15601634ace47713f9200'  # tools/release.sh writes it
+            'bd0af1d1e24617c19bed8e6d7388fe3e661776f48d8d83da9a0f91deeb410000'
+            '3e9f0f09b61b2224c18eac664512d09308db52f2955f51a7e00b8277ade32e4f')
+
+_cargo() {
+  export CARGO_TARGET_DIR=target RUSTFLAGS="--remap-path-prefix=$srcdir=/build --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo"
+  cargo "$@"
+}
+
+prepare() {
+  patch -d "yami-$pkgver" -Np1 -i "$startdir/files/yami-agents-antipp-card.patch"
+  patch -d "yami-files-$pkgver" -Np1 -i "$startdir/files/yami-files-glob-classes.patch"
+  # exact versions and checksums from Cargo.lock
+  (cd "yami-$pkgver/shell" && cargo fetch --locked)
+  (cd "yami-files-$pkgver" && cargo fetch --locked)
+}
+
+build() {
+  (cd "yami-$pkgver/shell" && _cargo build --release --frozen -p yami-agents)
+  (cd "yami-files-$pkgver" && _cargo build --release --frozen)
+}
+
+check() {
+  # only the patched functions
+  (cd "yami-$pkgver/shell" && _cargo test --frozen -p yami-agents polkit)
+  (cd "yami-files-$pkgver" && _cargo test --frozen glob_tests)
+}
 
 _put() { cd "yami-$pkgver-x86_64-linux" && ./stage.sh --prefix /usr --destdir "$pkgdir" --managed --only "$1"; }
 
@@ -26,6 +60,7 @@ package_yami-shell-bin() {
     'wlsunset: night light' 'kitty: the terminal yami restyles' 'udisks2: automount of drives' 'gvfs: phones and cameras')
   provides=(yami-shell) conflicts=(yami-shell)
   _put yami-shell
+  install -m755 "$srcdir/yami-$pkgver/shell/target/release/yami-agents" "$pkgdir/usr/bin/yami-agents"
 }
 package_yami-files-bin() {
   pkgdesc='yami-files: file manager, file dialog of every app, drives and phones'
@@ -33,6 +68,7 @@ package_yami-files-bin() {
   optdepends=('ffmpegthumbnailer: video thumbnails' 'libarchive: archives' 'udisks2: drives' 'gvfs: phones and network places')
   provides=(yami-files) conflicts=(yami-files)
   _put yami-files
+  install -m755 "$srcdir/yami-files-$pkgver/target/release/yami-files" "$pkgdir/usr/bin/yami-files"
 }
 package_yami-view-bin() {
   pkgdesc='yami-view: image viewer with quick edits'
